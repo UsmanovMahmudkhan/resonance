@@ -226,6 +226,7 @@ impl Gpu {
                 width,
                 height,
                 (frame.scene[3] as u32).clamp(2, 6),
+                frame.post[1] > 0.01 && frame.post[3] < 0.5 && frame.view[3] == 0.0,
             );
         }
         let scene_view = self

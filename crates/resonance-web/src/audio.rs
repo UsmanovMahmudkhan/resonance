@@ -3,6 +3,7 @@ use wasm_bindgen::{JsValue, prelude::wasm_bindgen};
 use wasm_bindgen_futures::{JsFuture, spawn_local};
 use web_sys::{DragEvent, Event, File};
 
+use resonance_core::EngineState;
 use resonance_dsp::{
     analyzer::{Analyzer, FftSize},
     features::AudioFeatures,
@@ -133,6 +134,7 @@ fn run(promise: Promise, success: &'static str) {
     spawn_local(async move {
         match JsFuture::from(promise).await {
             Ok(_) => {
+                let _ = dom::element("viewport").remove_attribute("data-audio-error");
                 volume(dom::input("volume").value_as_number() / 100.0);
                 refresh();
                 dom::text("message", success);
@@ -148,6 +150,7 @@ fn report_error(error: JsValue) {
         .and_then(|message| message.as_string())
         .or_else(|| error.as_string())
         .unwrap_or_else(|| "The audio request failed.".into());
+    let _ = dom::element("viewport").set_attribute("data-audio-error", "true");
     dom::text("message", &reason);
 }
 
@@ -243,7 +246,7 @@ pub fn bind() {
     refresh();
 }
 
-pub fn refresh() {
+pub fn refresh() -> (EngineState, f32) {
     let snapshot = state();
     let kind = snapshot.get(0);
     let playing = snapshot.get(2).as_bool().unwrap_or(false);
@@ -299,6 +302,16 @@ pub fn refresh() {
         "clock",
         &format!("{} / {}", clock(current), clock(duration)),
     );
+    let lifecycle = if playing {
+        EngineState::Playing
+    } else if !silent {
+        EngineState::Paused
+    } else if dom::element("viewport").has_attribute("data-audio-error") {
+        EngineState::Error
+    } else {
+        EngineState::Ready
+    };
+    (lifecycle, current as f32)
 }
 
 fn clock(time: f64) -> String {

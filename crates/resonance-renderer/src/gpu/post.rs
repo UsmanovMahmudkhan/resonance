@@ -22,7 +22,7 @@ pub struct RenderGraph {
 }
 
 struct Targets {
-    extent: [u32; 3],
+    extent: [u32; 4],
     color: TextureView,
     bloom: [TextureView; 2],
     history: [TextureView; 2],
@@ -96,8 +96,15 @@ impl RenderGraph {
         }
     }
 
-    pub fn resize(&mut self, device: &Device, width: u32, height: u32, downsample: u32) {
-        let extent = [width, height, downsample.max(2)];
+    pub fn resize(
+        &mut self,
+        device: &Device,
+        width: u32,
+        height: u32,
+        downsample: u32,
+        trails: bool,
+    ) {
+        let extent = [width, height, downsample.max(2), u32::from(trails)];
         if self
             .targets
             .as_ref()
@@ -106,7 +113,14 @@ impl RenderGraph {
             return;
         }
         let color = texture(device, "Scene HDR", width, height);
-        let history = std::array::from_fn(|_| texture(device, "Feedback history", width, height));
+        let history = std::array::from_fn(|_| {
+            texture(
+                device,
+                "Feedback history",
+                if trails { width } else { 1 },
+                if trails { height } else { 1 },
+            )
+        });
         let bloom = std::array::from_fn(|_| {
             texture(
                 device,

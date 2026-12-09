@@ -145,6 +145,21 @@ pub fn studio() -> impl IntoView {
                         <select id="route-list" aria-label="Active modulation routes"></select>
                         <button id="route-remove" class="tool-button">"Remove selected"</button>
                     </details>
+                    <section class="settings quality-settings">
+                        <h3>"Rendering"</h3>
+                        <label for="quality">"Quality"<select id="quality">
+                            <option>"Auto"</option><option>"Eco"</option><option>"Balanced"</option><option>"High"</option><option>"Ultra"</option>
+                        </select></label>
+                        <details class="sub-panel">
+                            <summary>"Performance diagnostics"</summary>
+                            <dl class="diagnostics">
+                                <div><dt>"Active profile"</dt><dd id="perf-quality">"Auto · Balanced"</dd></div>
+                                <div><dt>"Frame time"</dt><dd id="perf-frame">"—"</dd></div>
+                                <div><dt>"CPU update"</dt><dd id="perf-cpu">"—"</dd></div>
+                                <div><dt>"Scene detail"</dt><dd id="perf-count">"—"</dd></div>
+                            </dl>
+                        </details>
+                    </section>
                     <details class="settings sub-panel">
                         <summary>"Comfort settings"</summary>
                         <label for="reduced-motion">"Reduced motion"<input id="reduced-motion" type="checkbox" /></label>

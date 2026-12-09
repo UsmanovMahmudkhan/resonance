@@ -4,6 +4,7 @@ use std::rc::Rc;
 use wasm_bindgen::{JsCast, closure::Closure};
 use web_sys::{Event, KeyboardEvent, PointerEvent};
 
+use resonance_core::EngineState;
 use resonance_dsp::analyzer::FftSize;
 
 use resonance_presets::modulation::Signals;
@@ -15,6 +16,7 @@ use crate::{
     creative::{self, Creative},
     dom,
     monitor::Monitor,
+    quality::StudioQuality,
     viewport::Viewport,
 };
 
@@ -80,28 +82,57 @@ pub fn start() {
     let mut frames = 0_u32;
     let mut resolution = (0, 0);
     let mut frame = Frame::new();
+    let mut quality = StudioQuality::new();
+    let dpr = dom::window();
+    let performance = dpr.performance();
+    let document = dom::document();
+    let fft = dom::select("fft-size");
+    let mut recording = false;
+    let mut playback = 0.0;
+    let mut cpu_ms = 0.0;
+    let mut raw_frame_ms = 0.0;
     animate(move |timestamp| {
-        let dt = previous
+        let raw_dt = previous
             .replace(timestamp)
-            .map_or(0.0, |last| (timestamp - last).clamp(0.0, 64.0));
-        if dom::document().hidden() {
+            .map_or(0.0, |last| timestamp - last);
+        if document.hidden() {
+            quality.suspend();
+            frames = 0;
+            last_report = timestamp;
             return;
+        }
+        let dt = raw_dt.clamp(0.0, 60.0);
+        if raw_dt > 1000.0 {
+            quality.suspend();
+            frames = 0;
+            last_report = timestamp;
         }
         elapsed += dt as f32 * 0.001;
         frames += 1;
-        let scale = dom::window().device_pixel_ratio().clamp(1.0, 2.0);
-        let w = (stage.client_width() as f64 * scale).max(1.0) as u32;
-        let h = (stage.client_height() as f64 * scale).max(1.0) as u32;
+        let start = performance.as_ref().map_or(0.0, |clock| clock.now());
+        let limits = quality.sample(raw_dt, recording);
+        let (w, h) = limits.resolution(
+            stage.client_width(),
+            stage.client_height(),
+            dpr.device_pixel_ratio(),
+        );
         let report_signal = timestamp - last_audio >= 150.0;
         if report_signal {
-            audio.configure(match dom::select("fft-size").value().as_str() {
-                "1024" => FftSize::Small,
-                "4096" => FftSize::Large,
+            audio.configure(match fft.selected_index() {
+                0 => FftSize::Small,
+                2 => FftSize::Large,
                 _ => FftSize::Medium,
             });
-            audio::refresh();
+            let (audio_state, position) = audio::refresh();
+            playback = position;
             audio.report();
-            capture::refresh();
+            recording = capture::refresh();
+            let lifecycle = if recording {
+                EngineState::Recording
+            } else {
+                viewport.borrow().lifecycle().unwrap_or(audio_state)
+            };
+            let _ = stage.set_attribute("data-engine", lifecycle.label());
             last_audio = timestamp;
         }
         let features = audio.update(dt as f32 * 0.001);
@@ -124,17 +155,36 @@ pub fn start() {
         } else {
             controls.motion
         };
-        frame.clock = [elapsed, dt as f32 * 0.001, 0.0, 0.0];
-        frame.view = [w as f32, h as f32, 64.0, scene.get() as u8 as f32];
+        frame.clock = [elapsed, dt as f32 * 0.001, playback, 0.0];
+        frame.view = [
+            w as f32,
+            h as f32,
+            limits.ray_steps as f32,
+            scene.get() as u8 as f32,
+        ];
         frame.pointer = p;
         frame.look = [controls.pan[0], controls.pan[1], 0.0, 0.0];
+        let count = controls.detail.min(match scene.get() {
+            SceneId::Singularity => limits.particles,
+            SceneId::Spectrum => 512,
+            SceneId::Fluidity => limits.fluid,
+            SceneId::Horizon => limits.terrain,
+            SceneId::Infinity | SceneId::Morphosis => limits.ray_steps,
+            SceneId::Synapse => limits.nodes,
+            SceneId::Aurora => limits.ribbons,
+        });
         frame.scene = [
             u8::from(controls.mode) as f32,
-            controls.detail as f32,
+            count as f32,
             controls.amount,
-            3.0,
+            limits.bloom_divisor as f32,
         ];
-        frame.post = [controls.bloom, controls.trails, controls.exposure, 0.0];
+        frame.post = [
+            controls.bloom.min(limits.bloom),
+            controls.trails.min(limits.trails),
+            controls.exposure,
+            0.0,
+        ];
         frame.settings = [
             controls.intensity,
             motion,
@@ -158,6 +208,10 @@ pub fn start() {
             frame.levels[2] *= 0.20;
         }
         let (w, h) = Viewport::draw(&viewport, &frame, w, h);
+        if let Some(clock) = &performance {
+            cpu_ms += clock.now() - start;
+        }
+        raw_frame_ms += dt;
         if (w, h) != resolution {
             resolution = (w, h);
             dom::text("resolution", &format!("{w} × {h}"));
@@ -168,8 +222,13 @@ pub fn start() {
                 "fps",
                 &format!("{:.0} FPS", f64::from(frames) * 1000.0 / interval),
             );
+            let sample_size = f64::from(frames.max(1));
+            quality.report(raw_frame_ms / sample_size, cpu_ms / sample_size, count);
+            let _ = stage.set_attribute("data-frame-ms", &(raw_frame_ms / sample_size).to_string());
             last_report = timestamp;
             frames = 0;
+            raw_frame_ms = 0.0;
+            cpu_ms = 0.0;
         }
     });
 }

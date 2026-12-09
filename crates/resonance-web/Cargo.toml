@@ -7,6 +7,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+resonance-core = { path = "../resonance-core" }
 resonance-dsp = { path = "../resonance-dsp" }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
@@ -19,7 +20,7 @@ wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 js-sys = "0.3"
 web-sys = { version = "0.3", features = [
-  "DomRect", "PointerEvent", "DataTransfer", "DragEvent", "File", "FileList", "CanvasGradient", "CanvasRenderingContext2d", "Document", "DomTokenList",
+  "DomRect", "PointerEvent", "Performance", "DataTransfer", "DragEvent", "File", "FileList", "CanvasGradient", "CanvasRenderingContext2d", "Document", "DomTokenList",
   "Element", "Event", "EventTarget", "HtmlCanvasElement", "HtmlElement",
   "Storage", "UrlSearchParams", "HtmlInputElement", "HtmlSelectElement", "KeyboardEvent", "Location", "MediaQueryList", "Window",
 ] }

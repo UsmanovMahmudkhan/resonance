@@ -1,6 +1,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use resonance_core::EngineState;
 use resonance_renderer::{
     Frame,
     gpu::{Gpu, Tier},
@@ -19,6 +20,7 @@ pub struct Viewport {
     force: Option<Tier>,
     canvas_only: bool,
     gl_lost: bool,
+    pending: bool,
 }
 
 impl Viewport {
@@ -45,12 +47,27 @@ impl Viewport {
             force,
             canvas_only,
             gl_lost: false,
+            pending: !canvas_only,
         }));
         update_badge(&viewport.borrow());
         if !canvas_only {
             connect(&viewport, force.unwrap_or(Tier::WebGpu));
         }
         viewport
+    }
+
+    pub fn lifecycle(&self) -> Option<EngineState> {
+        if self.pending {
+            if self.retries > 0 {
+                Some(EngineState::Recovering)
+            } else {
+                Some(EngineState::Initializing)
+            }
+        } else if self.gpu.is_none() && self.preview.is_none() {
+            Some(EngineState::Unsupported)
+        } else {
+            None
+        }
     }
 
     pub fn draw(
@@ -125,6 +142,7 @@ fn update_badge(view: &Viewport) {
 
 fn connect(viewport: &Rc<RefCell<Viewport>>, tier: Tier) {
     let viewport = viewport.clone();
+    viewport.borrow_mut().pending = true;
     spawn_local(async move {
         let tiers = [tier, Tier::WebGl];
         let count = if tier == Tier::WebGl || viewport.borrow().force.is_some() {
@@ -158,6 +176,7 @@ fn connect(viewport: &Rc<RefCell<Viewport>>, tier: Tier) {
                     view.canvas.set_hidden(true);
                     gpu.canvas.set_hidden(false);
                     view.gpu = Some(gpu);
+                    view.pending = false;
                     update_badge(&view);
                     return;
                 }
@@ -167,6 +186,8 @@ fn connect(viewport: &Rc<RefCell<Viewport>>, tier: Tier) {
                 }
             }
         }
-        update_badge(&viewport.borrow());
+        let mut view = viewport.borrow_mut();
+        view.pending = false;
+        update_badge(&view);
     });
 }
