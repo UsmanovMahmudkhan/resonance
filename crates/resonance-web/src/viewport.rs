@@ -84,12 +84,16 @@ impl Viewport {
         let canvas = view.canvas.clone();
         if let Some(preview) = &mut view.preview {
             preview.resize(&canvas, width, height);
-            preview.render(
-                frame.clock[0],
-                (frame.settings[0] + frame.low[1] * 0.6).min(1.5),
-                frame.settings[1],
-                frame.settings[2] * 360.0,
-            );
+            if frame.view[3] == 1.0 {
+                preview.spectrum(frame);
+            } else {
+                preview.render(
+                    frame.clock[0],
+                    (frame.settings[0] + frame.low[1] * 0.6).min(1.5),
+                    frame.settings[1],
+                    frame.settings[2] * 360.0,
+                );
+            }
         }
         drop(view);
         if let Some(tier) = reconnect {

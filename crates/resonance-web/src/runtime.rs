@@ -2,11 +2,12 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use wasm_bindgen::{JsCast, closure::Closure};
-use web_sys::{Event, KeyboardEvent};
+use web_sys::{Event, KeyboardEvent, PointerEvent};
 
 use resonance_dsp::analyzer::FftSize;
 
 use resonance_renderer::Frame;
+use resonance_scenes::SceneId;
 
 use crate::{audio, dom, viewport::Viewport};
 
@@ -32,6 +33,8 @@ pub fn start() {
             }
         });
     }
+    let scene = bind_scenes();
+    let pointer = bind_pointer();
     audio::bind();
     panel("library");
     panel("inspector");
@@ -39,7 +42,8 @@ pub fn start() {
     dom::listen::<Event>(&dom::window(), "resize", |_| refresh_panels());
     dom::click("cinema", cinema);
     dom::click("fullscreen", fullscreen);
-    dom::listen::<KeyboardEvent>(&dom::document(), "keydown", |event| {
+    let scene_key = scene.clone();
+    dom::listen::<KeyboardEvent>(&dom::document(), "keydown", move |event| {
         if event.ctrl_key() || event.alt_key() || event.meta_key() {
             return;
         }
@@ -58,6 +62,9 @@ pub fn start() {
             "f" | "F" => fullscreen(),
             "h" | "H" => cinema(),
             " " => audio::toggle_transport(),
+            "ArrowLeft" | "ArrowRight" => {
+                select_scene(&scene_key, (scene_key.get() as usize + 1) % 2)
+            }
             "Escape" => {
                 let classes = dom::element("studio").class_list();
                 for class in ["mobile-inspector", "mobile-library", "cinema"] {
@@ -110,8 +117,20 @@ pub fn start() {
         }
         let features = audio.update(dt as f32 * 0.001);
         frame.clock = [elapsed, dt as f32 * 0.001, 0.0, 0.0];
-        frame.view = [w as f32, h as f32, 48.0, 0.0];
-        frame.settings = [controls[0].get(), motion, controls[2].get() / 360.0, 0.0];
+        frame.view = [w as f32, h as f32, 48.0, scene.get() as u8 as f32];
+        frame.pointer = pointer.get();
+        frame.scene[0] = dom::select("scene-form")
+            .value()
+            .parse::<f32>()
+            .unwrap_or(0.0);
+        frame.scene[1] = dom::input("scene-count").value_as_number() as f32;
+        frame.post[1] = 0.55;
+        frame.settings = [
+            controls[0].get(),
+            motion,
+            controls[2].get() / 360.0,
+            0.31459,
+        ];
         frame.set_audio(features);
         let (w, h) = Viewport::draw(&viewport, &frame, w, h);
         if (w, h) != resolution {
@@ -128,6 +147,113 @@ pub fn start() {
             frames = 0;
         }
     });
+}
+
+fn bind_scenes() -> Rc<Cell<SceneId>> {
+    let scene = Rc::new(Cell::new(SceneId::default()));
+    for index in 0..2 {
+        let scene = scene.clone();
+        let selector = format!("[data-scene='{index}']");
+        if let Ok(Some(button)) = dom::document().query_selector(&selector) {
+            dom::listen::<Event>(&button, "click", move |_| select_scene(&scene, index));
+        }
+    }
+    let slider = dom::input("scene-count");
+    dom::listen::<Event>(&slider.clone(), "input", move |_| {
+        dom::text("scene-count-value", &slider.value());
+    });
+    scene
+}
+
+fn select_scene(scene: &Cell<SceneId>, index: usize) {
+    let selected = SceneId::ALL[index];
+    if scene.replace(selected) == selected {
+        return;
+    }
+    dom::text("scene-name", selected.name());
+    dom::text("scene-detail", selected.description());
+    for (i, _) in SceneId::ALL.iter().enumerate() {
+        let selector = format!("[data-scene='{i}']");
+        if let Ok(Some(button)) = dom::document().query_selector(&selector) {
+            let _ = button.set_attribute("aria-pressed", if i == index { "true" } else { "false" });
+        }
+    }
+    let form = dom::select("scene-form");
+    let count = dom::input("scene-count");
+    let (label, first, second, count_label, min, max, step, value) =
+        if selected == SceneId::Spectrum {
+            (
+                "Layout", "Circular", "Linear", "Bars", "128", "512", "1", "192",
+            )
+        } else {
+            (
+                "Distribution",
+                "Orbital",
+                "Spherical",
+                "Particles",
+                "1000",
+                "32000",
+                "1000",
+                "10000",
+            )
+        };
+    dom::text("form-label", label);
+    dom::text("form-first", first);
+    dom::text("form-second", second);
+    dom::text("count-label", count_label);
+    form.set_value("0");
+    count.set_min(min);
+    count.set_max(max);
+    count.set_step(step);
+    count.set_value(value);
+    dom::text("scene-count-value", value);
+}
+
+fn bind_pointer() -> Rc<Cell<[f32; 4]>> {
+    let state = Rc::new(Cell::new([0.5, 0.5, 0.0, 0.0]));
+    let viewport = dom::element("viewport");
+    for kind in [
+        "pointerdown",
+        "pointermove",
+        "pointerup",
+        "pointercancel",
+        "lostpointercapture",
+    ] {
+        let state = state.clone();
+        let viewport = viewport.clone();
+        dom::listen::<PointerEvent>(&viewport.clone(), kind, move |event| {
+            if event
+                .target()
+                .and_then(|el| el.dyn_into::<web_sys::Element>().ok())
+                .is_some_and(|element| {
+                    element
+                        .closest("button, input, label")
+                        .ok()
+                        .flatten()
+                        .is_some()
+                })
+            {
+                return;
+            }
+            let rect = viewport.get_bounding_client_rect();
+            let mut p = state.get();
+            let x = ((event.client_x() as f64 - rect.left()) / rect.width().max(1.0))
+                .clamp(0.0, 1.0) as f32;
+            let y = ((event.client_y() as f64 - rect.top()) / rect.height().max(1.0))
+                .clamp(0.0, 1.0) as f32;
+            match kind {
+                "pointerdown" => {
+                    let _ = viewport.set_pointer_capture(event.pointer_id());
+                    p[2] = 1.0;
+                }
+                "pointermove" if p[2] > 0.5 => p[3] += (x - p[0]) * 3.7,
+                "pointerup" | "pointercancel" | "lostpointercapture" => p[2] = 0.0,
+                _ => {}
+            }
+            state.set([x, y, p[2], p[3]]);
+        });
+    }
+    state
 }
 
 type FrameCallback = Rc<RefCell<Option<Closure<dyn FnMut(f64)>>>>;

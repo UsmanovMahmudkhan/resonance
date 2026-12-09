@@ -27,7 +27,7 @@ pub fn studio() -> impl IntoView {
                 <div class="panel-title"><h2>"Scene library"</h2><button id="close-library" class="drawer-close" aria-label="Close scene library">"×"</button></div>
                 <nav id="scenes" aria-label="Visualization scenes">
                     {SCENES.into_iter().enumerate().map(|(index,(name,detail,icon))| view! {
-                        <button class="scene" data-scene=index disabled={index != 0} aria-pressed={if index == 0 { "true" } else { "false" }}>
+                        <button class="scene" data-scene=index disabled={index > 1} aria-pressed={if index == 0 { "true" } else { "false" }}>
                             <span class=format!("scene-icon {icon}") aria-hidden="true"></span>
                             <span class="scene-label"><strong>{name}</strong><small>{detail}</small></span>
                         </button>
@@ -81,6 +81,11 @@ pub fn studio() -> impl IntoView {
                         <input id="motion" type="range" min="0" max="100" value="50"/>
                         <label for="hue">"Color shift" <output id="hue-value">"0°"</output></label>
                         <input id="hue" type="range" min="0" max="360" value="0"/>
+                        <label for="scene-form"><span id="form-label">"Distribution"</span>
+                            <select id="scene-form"><option value="0" id="form-first">"Orbital"</option><option value="1" id="form-second">"Spherical"</option></select>
+                        </label>
+                        <label for="scene-count"><span id="count-label">"Particles"</span><output id="scene-count-value">"10000"</output></label>
+                        <input id="scene-count" type="range" min="1000" max="32000" step="1000" value="10000" />
                     </section>
                     <section class="settings signal-settings">
                         <h3>"Audio analysis"</h3>

@@ -31,5 +31,6 @@ fn orbit_field(p: vec2f) -> vec3f {
     let seed = frame.settings.w;
     let stars = star_layer(p + seed, 19.0) * 0.38 + star_layer(p - 2.3 - seed, 47.0) * 0.22;
     let base = vec3f(0.009, 0.007, 0.019);
-    return vec4f(base + stars + orbit_field(p), 1.0);
+    let art = select(orbit_field(p), spectrum(p), frame.view.w == 1.0);
+    return vec4f(base + stars + art, 1.0);
 }

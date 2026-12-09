@@ -7,7 +7,15 @@ pub mod gpu;
 pub const FRAME_SHADER: &str = concat!(
     include_str!("../../../shaders/common/frame.wgsl"),
     "\n",
+    include_str!("../../../shaders/scenes/spectrum.wgsl"),
+    "\n",
     include_str!("../../../shaders/scenes/viewport.wgsl")
+);
+
+pub const PARTICLE_SHADER: &str = concat!(
+    include_str!("../../../shaders/common/frame.wgsl"),
+    "\n",
+    include_str!("../../../shaders/compute/particles.wgsl")
 );
 
 #[repr(C, align(16))]
@@ -68,6 +76,11 @@ mod tests {
         .validate(&module)
         .unwrap_or_else(|error| panic!("{}", error.emit_to_string(source)));
         module
+    }
+
+    #[test]
+    fn particle_shader_validates() {
+        validate(PARTICLE_SHADER);
     }
 
     #[test]

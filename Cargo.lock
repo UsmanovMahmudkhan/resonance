@@ -1635,8 +1635,16 @@ dependencies = [
  "bytemuck",
  "naga",
  "resonance-dsp",
+ "resonance-scenes",
  "web-sys",
  "wgpu",
+]
+
+[[package]]
+name = "resonance-scenes"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
 ]
 
 [[package]]
@@ -1647,6 +1655,7 @@ dependencies = [
  "leptos",
  "resonance-dsp",
  "resonance-renderer",
+ "resonance-scenes",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",

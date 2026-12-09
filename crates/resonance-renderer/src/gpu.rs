@@ -1,3 +1,6 @@
+mod particles;
+
+use particles::{MAX_PARTICLES, ParticlePipeline};
 use std::borrow::Cow;
 use std::sync::{
     Arc,
@@ -43,6 +46,7 @@ pub struct Gpu {
     binding: BindGroup,
     pipeline: RenderPipeline,
     lost: Arc<AtomicBool>,
+    particles: Option<ParticlePipeline>,
 }
 
 impl Gpu {
@@ -135,6 +139,8 @@ impl Gpu {
             "viewport",
             config.format,
         );
+        let particles = (tier == Tier::WebGpu)
+            .then(|| ParticlePipeline::create(&device, &layout, config.format));
         if let Some(error) = device.pop_error_scope().await {
             return Err(error.to_string());
         }
@@ -150,6 +156,7 @@ impl Gpu {
             binding,
             pipeline,
             lost,
+            particles,
         })
     }
 
@@ -189,6 +196,18 @@ impl Gpu {
             .create_command_encoder(&CommandEncoderDescriptor {
                 label: Some("RESONANCE frame"),
             });
+        let count = (frame.scene[1] as u32).clamp(128, MAX_PARTICLES);
+        let particles = self.particles.as_mut().filter(|_| frame.view[3] == 0.0);
+        if let Some(particles) = particles {
+            particles.simulate(
+                &self.queue,
+                &mut encoder,
+                &self.binding,
+                count,
+                (frame.settings[3] * 16_777_215.0) as u32,
+                frame.scene[0] > 0.5,
+            );
+        }
         {
             let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
                 label: Some("Viewport"),
@@ -205,6 +224,11 @@ impl Gpu {
             pass.set_pipeline(&self.pipeline);
             pass.set_bind_group(0, &self.binding, &[]);
             pass.draw(0..3, 0..1);
+            if frame.view[3] == 0.0
+                && let Some(particles) = &self.particles
+            {
+                particles.draw(&mut pass, count);
+            }
         }
         self.queue.submit([encoder.finish()]);
         target.present();

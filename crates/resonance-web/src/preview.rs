@@ -38,6 +38,60 @@ impl Preview {
         }
     }
 
+    pub fn spectrum(&self, frame: &resonance_renderer::Frame) {
+        let ctx = &self.context;
+        let w = f64::from(self.width);
+        let h = f64::from(self.height);
+        let size = w.min(h);
+        let count = (frame.scene[1] as usize).clamp(128, 512);
+        let linear = frame.scene[0] > 0.5;
+        let center = (w * 0.5, h * 0.43);
+        ctx.set_global_alpha(1.0);
+        let _ = ctx.set_global_composite_operation("source-over");
+        ctx.set_fill_style_str("#080711");
+        ctx.fill_rect(0.0, 0.0, w, h);
+        let hue = 245.0 + frame.settings[2] as f64 * 360.0;
+        ctx.set_stroke_style_str(&format!("hsl({hue},85%,70%)"));
+        ctx.set_line_width((size / 260.0).max(1.0));
+        ctx.begin_path();
+        for i in 0..count {
+            let k = i * 128 / count;
+            let level = frame.spectrum[k / 4][k % 4] as f64;
+            let t = i as f64 / count as f64;
+            let phase = frame.clock[0] as f64 * frame.settings[1] as f64;
+            let baseline = 0.07 + 0.04 * (1.0 + (t * 18.0 + phase).sin());
+            let signal = (baseline + level * 0.5) * size * 0.42;
+            if linear {
+                let x = w * (0.11 + t * 0.78);
+                ctx.move_to(x, center.1 + size * 0.22);
+                ctx.line_to(x, center.1 + size * 0.22 - signal);
+            } else {
+                let theta = t * std::f64::consts::TAU;
+                let radius = size * (0.25 + frame.levels[2] as f64 * 0.035);
+                let (sin, cos) = theta.sin_cos();
+                ctx.move_to(center.0 + cos * radius, center.1 + sin * radius);
+                ctx.line_to(
+                    center.0 + cos * (radius + signal),
+                    center.1 + sin * (radius + signal),
+                );
+            }
+        }
+        ctx.stroke();
+        ctx.set_stroke_style_str("#c2abff");
+        ctx.set_line_width(1.0);
+        ctx.begin_path();
+        for i in 0..128 {
+            let x = center.0 + (i as f64 / 127.0 - 0.5) * size * 0.5;
+            let y = center.1 + frame.wave[i / 4][i % 4] as f64 * size * 0.23;
+            if i == 0 {
+                ctx.move_to(x, y);
+            } else {
+                ctx.line_to(x, y);
+            }
+        }
+        ctx.stroke();
+    }
+
     pub fn render(&self, time: f32, intensity: f32, movement: f32, hue: f32) {
         let ctx = &self.context;
         let (w, h) = (self.width as f64, self.height as f64);
