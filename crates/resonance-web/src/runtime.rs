@@ -234,7 +234,12 @@ pub fn start() {
                 &format!("{:.0} FPS", f64::from(frames) * 1000.0 / interval),
             );
             let sample_size = f64::from(frames.max(1));
-            quality.report(raw_frame_ms / sample_size, cpu_ms / sample_size, count);
+            quality.report(
+                raw_frame_ms / sample_size,
+                cpu_ms / sample_size,
+                viewport.borrow().scene_gpu_ms(),
+                count,
+            );
             let _ = stage.set_attribute("data-frame-ms", &(raw_frame_ms / sample_size).to_string());
             last_report = timestamp;
             frames = 0;

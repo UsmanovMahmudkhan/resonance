@@ -5,6 +5,7 @@ use fluid::Fluid;
 use geometry::{Synapse, Terrain};
 mod particles;
 mod post;
+mod timer;
 
 use particles::{MAX_PARTICLES, ParticlePipeline};
 use std::borrow::Cow;
@@ -58,6 +59,7 @@ pub struct Gpu {
     last_scene: u32,
     terrain: Terrain,
     synapse: Synapse,
+    timer: Option<timer::GpuTimer>,
 }
 
 impl Gpu {
@@ -91,10 +93,16 @@ impl Gpu {
             Limits::downlevel_defaults()
         }
         .using_resolution(adapter.limits());
+        let timestamps =
+            tier == Tier::WebGpu && adapter.features().contains(Features::TIMESTAMP_QUERY);
         let (device, queue) = adapter
             .request_device(&DeviceDescriptor {
                 label: Some("RESONANCE"),
-                required_features: Features::empty(),
+                required_features: if timestamps {
+                    Features::TIMESTAMP_QUERY
+                } else {
+                    Features::empty()
+                },
                 required_limits: limits,
                 memory_hints: MemoryHints::Performance,
                 ..Default::default()
@@ -159,6 +167,7 @@ impl Gpu {
         let fluid = (tier == Tier::WebGpu).then(|| Fluid::new(&device, &layout, scene_format));
         let terrain = Terrain::create(&device, &layout, scene_format);
         let synapse = Synapse::create(&device, &layout, scene_format);
+        let timer = timestamps.then(|| timer::GpuTimer::new(&device, &queue));
         if let Some(error) = validation.pop().await {
             return Err(error.to_string());
         }
@@ -180,7 +189,12 @@ impl Gpu {
             last_scene: 0,
             terrain,
             synapse,
+            timer,
         })
+    }
+
+    pub fn scene_gpu_ms(&self) -> Option<f64> {
+        self.timer.as_ref().and_then(timer::GpuTimer::duration)
     }
 
     pub fn resolution(&self) -> (u32, u32) {
@@ -266,9 +280,12 @@ impl Gpu {
             self.synapse.update(&self.queue, frame);
         }
         self.last_scene = scene;
+        let sample = self.timer.as_mut().is_some_and(timer::GpuTimer::sample);
+        let timer = self.timer.as_ref().filter(|_| sample);
         {
             let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
                 label: Some("Viewport"),
+                timestamp_writes: timer.map(timer::GpuTimer::timestamps),
                 color_attachments: &[Some(RenderPassColorAttachment {
                     view: scene_view,
                     depth_slice: None,
@@ -305,7 +322,13 @@ impl Gpu {
         if let Some(graph) = &mut self.graph {
             graph.execute(&mut encoder, frame, &self.binding, &view);
         }
+        if let Some(timer) = timer {
+            timer.resolve(&mut encoder);
+        }
         self.queue.submit([encoder.finish()]);
+        if let Some(timer) = timer {
+            timer.read();
+        }
         self.queue.present(target);
         true
     }

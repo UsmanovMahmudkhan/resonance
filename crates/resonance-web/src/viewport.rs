@@ -56,6 +56,10 @@ impl Viewport {
         viewport
     }
 
+    pub fn scene_gpu_ms(&self) -> Option<f64> {
+        self.gpu.as_ref().and_then(Gpu::scene_gpu_ms)
+    }
+
     pub fn lifecycle(&self) -> Option<EngineState> {
         if self.pending {
             if self.retries > 0 {

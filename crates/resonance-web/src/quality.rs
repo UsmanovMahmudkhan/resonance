@@ -48,7 +48,7 @@ impl StudioQuality {
         self.active.limits()
     }
 
-    pub fn report(&self, dt: f64, cpu: f64, count: u32) {
+    pub fn report(&self, dt: f64, cpu: f64, gpu: Option<f64>, count: u32) {
         let mode = if self.chooser.selected_index() == 0 {
             format!("Auto · {}", self.active.name())
         } else {
@@ -57,6 +57,10 @@ impl StudioQuality {
         dom::text("perf-quality", &mode);
         dom::text("perf-frame", &format!("{dt:.1} ms"));
         dom::text("perf-cpu", &format!("{cpu:.1} ms"));
+        dom::text(
+            "perf-gpu",
+            &gpu.map_or_else(|| "—".into(), |ms| format!("{ms:.2} ms")),
+        );
         dom::text("perf-count", &format!("{count}"));
     }
 

@@ -157,6 +157,7 @@ pub fn studio() -> impl IntoView {
                                 <div><dt>"Active profile"</dt><dd id="perf-quality">"Auto · Balanced"</dd></div>
                                 <div><dt>"Frame time"</dt><dd id="perf-frame">"—"</dd></div>
                                 <div><dt>"CPU update"</dt><dd id="perf-cpu">"—"</dd></div>
+                                <div><dt>"GPU viewport pass"</dt><dd id="perf-gpu">"—"</dd></div>
                                 <div><dt>"Scene detail"</dt><dd id="perf-count">"—"</dd></div>
                             </dl>
                         </details>
