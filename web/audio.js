@@ -232,7 +232,7 @@ export function analyserSamples(buffer) {
 }
 
 export function recordingStream() {
-  return graph?.recording.stream ?? null;
+  return source && playing(source) ? graph?.recording.stream ?? null : null;
 }
 
 globalThis.addEventListener('pagehide', stop);

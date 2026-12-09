@@ -1,6 +1,8 @@
 #[cfg(target_arch = "wasm32")]
 mod audio;
 #[cfg(target_arch = "wasm32")]
+mod capture;
+#[cfg(target_arch = "wasm32")]
 mod creative;
 #[cfg(target_arch = "wasm32")]
 mod dom;

@@ -192,6 +192,10 @@ pub fn bind() {
         dom::text("message", "Waiting for microphone permission…");
         run(capture(false), "Microphone active");
     });
+    dom::click("display-source", || {
+        dom::text("message", "Choose a tab and enable audio sharing…");
+        run(capture(true), "Display audio active");
+    });
     dom::listen::<Event>(&dom::input("audio-file"), "change", |_| {
         let input = dom::input("audio-file");
         if let Some(file) = input.files().and_then(|files| files.get(0)) {

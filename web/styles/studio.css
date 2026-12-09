@@ -204,3 +204,9 @@ meter::-webkit-meter-optimum-value { background: #aa92f6; }
 .timeline { grid-template-rows: 16px auto; }
 .timeline .transport-wave { display: block; height: 16px; width: 100%; grid-column: 1 / -1; }
 @media (max-width: 700px) { .top-scene { display: none; } .timeline { grid-template-rows: 13px auto auto; } .timeline .transport-wave { height: 13px; } }
+.capture-controls { display: flex; gap: 5px; align-items: center; white-space: nowrap; }
+.capture-controls .recording { color: #ff9aa9; border-color: #704050; background: #32202b; }
+#record-clock, #record-mime { font: 9px var(--mono); color: #ff9aa9; }
+#record-clock:empty { display: none; }
+@media (max-width: 700px) { .capture-controls { gap: 4px; } .capture-controls .tool-button { padding-inline: 5px; } }
+@media (max-width: 470px) { .transport-side .volume { display: none; } }

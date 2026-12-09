@@ -41,6 +41,7 @@ pub fn studio() -> impl IntoView {
                             <button id="demo-source" class="tool-button">"Demo"</button>
                             <button id="local-source" class="tool-button">"Open file"</button>
                             <button id="mic-source" class="tool-button">"Mic"</button>
+                            <button id="display-source" class="tool-button">"Tab audio"</button>
                         </div>
                         <input id="audio-file" type="file" accept="audio/*,.flac,.ogg,.aac" aria-label="Local audio file" hidden />
                         <p class="helper">"Drop audio in the viewport. Files stay on this device."</p>
@@ -159,6 +160,22 @@ pub fn studio() -> impl IntoView {
                         <input id="exposure" type="range" min="0" max="100" value="40" />
                         <p class="helper" id="post-help">"Full effects require WebGPU."</p>
                     </section>
+                    <details class="settings sub-panel">
+                        <summary>"Capture settings"</summary>
+                        <label for="record-format">"Format"<select id="record-format">
+                            <option value="auto">"Auto"</option>
+                            <option value="webm" id="record-format-webm">"WebM"</option>
+                            <option value="mp4" id="record-format-mp4">"MP4"</option>
+                        </select></label>
+                        <label for="record-quality">"Video quality"<select id="record-quality">
+                            <option value="compact">"Compact · 24 FPS"</option>
+                            <option value="studio" selected>"Studio · 30 FPS"</option>
+                            <option value="high">"High · 60 FPS"</option>
+                        </select></label>
+                        <label for="record-audio">"Include source audio"<input id="record-audio" type="checkbox" /></label>
+                        <output id="record-mime"></output>
+                        <p class="helper">"Record up to two minutes. Video is saved on this device."</p>
+                    </details>
                     <section class="settings signal-settings">
                         <h3>"Audio analysis"</h3>
                         <label for="sensitivity">"Sensitivity"<output id="sensitivity-value">"50%"</output></label>
@@ -190,6 +207,11 @@ pub fn studio() -> impl IntoView {
                 <output id="clock">"00:00 / 00:00"</output></div></div>
             <div class="transport-side" id="transport-side">
                 <div class="tempo"><strong id="bpm">"— BPM"</strong><small><span id="confidence">"0%"</span>" confidence"</small></div>
+                <div class="capture-controls">
+                    <output id="record-clock" aria-label="Recording duration"></output>
+                    <button id="screenshot" class="tool-button" aria-label="Export PNG" title="Export PNG">"PNG"</button>
+                    <button id="record" class="icon-button" aria-label="Record video" aria-pressed="false" title="Record video">"●"</button>
+                </div>
                 <label class="volume" for="volume"><span aria-hidden="true">"◖))"</span><input id="volume" type="range" min="0" max="100" value="75" aria-label="Volume" /></label>
             </div>
         </footer>

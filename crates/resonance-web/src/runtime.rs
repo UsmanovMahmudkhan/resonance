@@ -11,7 +11,7 @@ use resonance_renderer::Frame;
 use resonance_scenes::SceneId;
 
 use crate::{
-    audio,
+    audio, capture,
     creative::{self, Creative},
     dom,
     monitor::Monitor,
@@ -26,6 +26,7 @@ pub fn start() {
     let creative = Creative::bind(scene.clone());
     let pointer = bind_pointer();
     audio::bind();
+    capture::bind();
     panel("library");
     panel("inspector");
     refresh_panels();
@@ -100,6 +101,7 @@ pub fn start() {
             });
             audio::refresh();
             audio.report();
+            capture::refresh();
             last_audio = timestamp;
         }
         let features = audio.update(dt as f32 * 0.001);
