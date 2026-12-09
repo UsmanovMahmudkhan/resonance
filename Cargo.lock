@@ -1659,11 +1659,11 @@ checksum = "19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832"
 
 [[package]]
 name = "resonance-core"
-version = "0.1.0"
+version = "1.0.0"
 
 [[package]]
 name = "resonance-dsp"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "criterion",
  "rustfft",
@@ -1671,7 +1671,7 @@ dependencies = [
 
 [[package]]
 name = "resonance-presets"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "resonance-dsp",
  "resonance-scenes",
@@ -1681,7 +1681,7 @@ dependencies = [
 
 [[package]]
 name = "resonance-renderer"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "bytemuck",
  "glam",
@@ -1694,7 +1694,7 @@ dependencies = [
 
 [[package]]
 name = "resonance-scenes"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "bytemuck",
  "serde",
@@ -1702,7 +1702,7 @@ dependencies = [
 
 [[package]]
 name = "resonance-web"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "js-sys",
  "leptos",
