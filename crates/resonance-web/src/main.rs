@@ -1,0 +1,17 @@
+#[cfg(target_arch = "wasm32")]
+mod dom;
+#[cfg(target_arch = "wasm32")]
+mod preview;
+#[cfg(target_arch = "wasm32")]
+mod runtime;
+#[cfg(target_arch = "wasm32")]
+mod studio;
+
+#[cfg(target_arch = "wasm32")]
+fn main() {
+    leptos::mount::mount_to_body(studio::studio);
+    runtime::start();
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn main() {}
