@@ -44,6 +44,29 @@ pub fn studio() -> impl IntoView {
                         <input id="audio-file" type="file" accept="audio/*,.flac,.ogg,.aac" aria-label="Local audio file" hidden />
                         <p class="helper">"Drop audio in the viewport. Files stay on this device."</p>
                     </section>
+                    <section class="settings preset-settings">
+                        <h3>"Presets"</h3>
+                        <select id="preset-select" aria-label="Preset library"></select>
+                        <input id="preset-name" class="text-input" type="text" placeholder="Preset name" aria-label="Preset name" maxlength="64" />
+                        <div class="source-buttons">
+                            <button id="preset-save" class="tool-button">"Save"</button>
+                            <button id="preset-copy" class="tool-button">"Duplicate"</button>
+                            <button id="preset-rename" class="tool-button">"Rename"</button>
+                        </div>
+                        <details class="preset-more">
+                            <summary>"More preset actions"</summary>
+                            <div class="source-buttons">
+                                <button id="preset-import" class="tool-button">"Import"</button>
+                                <button id="preset-export" class="tool-button">"Export"</button>
+                                <button id="preset-share" class="tool-button">"Share"</button>
+                                <button id="preset-reset" class="tool-button">"Reset"</button>
+                                <button id="preset-random" class="tool-button">"Randomize"</button>
+                            </div>
+                            <input id="random-seed" class="text-input" type="number" aria-label="Random seed" placeholder="Optional seed" min="1" max="16777215" />
+                            <input id="share-url" class="text-input" type="url" aria-label="Preset share link" readonly hidden />
+                            <input id="preset-file" type="file" accept=".json,application/json" aria-label="Preset JSON file" hidden />
+                        </details>
+                    </section>
                 </div>
             </aside>
             <section class="stage" id="stage" aria-label="Live visualization">
@@ -89,6 +112,37 @@ pub fn studio() -> impl IntoView {
                         <label for="scene-extra"><span id="extra-label">"Turbulence"</span><output id="scene-extra-value">"38%"</output></label>
                         <input id="scene-extra" type="range" min="0" max="100" step="1" value="38" />
                     </section>
+                    <details class="settings sub-panel">
+                        <summary>"Palette and camera"</summary>
+                        <label for="custom-gradient">"Custom gradient"<input id="custom-gradient" type="checkbox" /></label>
+                        <div class="color-inputs">
+                            <label for="gradient-start">"Start"<input id="gradient-start" type="color" value="#5d77f5" /></label>
+                            <label for="gradient-end">"End"<input id="gradient-end" type="color" value="#e96dd1" /></label>
+                        </div>
+                        <label for="pan-x">"Pan X"<output id="pan-x-value">"0%"</output></label>
+                        <input id="pan-x" type="range" min="-100" max="100" value="0" />
+                        <label for="pan-y">"Pan Y"<output id="pan-y-value">"0%"</output></label>
+                        <input id="pan-y" type="range" min="-100" max="100" value="0" />
+                    </details>
+                    <details class="settings sub-panel modulation-panel">
+                        <summary>"Modulation matrix"</summary>
+                        <label for="route-source">"Source"<select id="route-source"></select></label>
+                        <label for="route-target">"Target"<select id="route-target"></select></label>
+                        <label for="route-curve">"Curve"<select id="route-curve"></select></label>
+                        <label for="route-amount">"Amount"<input id="route-amount" type="number" min="-1" max="1" step="0.05" value="0.4" /></label>
+                        <details class="preset-more">
+                            <summary>"Route timing and range"</summary>
+                            <label for="route-sensitivity">"Sensitivity"<input id="route-sensitivity" type="number" min="0" max="4" step="0.1" value="1" /></label>
+                            <label for="route-minimum">"Minimum"<input id="route-minimum" type="number" min="0" max="1" step="0.05" value="0" /></label>
+                            <label for="route-maximum">"Maximum"<input id="route-maximum" type="number" min="0" max="1" step="0.05" value="1" /></label>
+                            <label for="route-attack">"Attack (s)"<input id="route-attack" type="number" min="0" max="2" step="0.01" value="0.045" /></label>
+                            <label for="route-release">"Release (s)"<input id="route-release" type="number" min="0" max="3" step="0.01" value="0.23" /></label>
+                            <label for="route-rate">"LFO rate (Hz)"<input id="route-rate" type="number" min="0.01" max="8" step="0.01" value="0.30" /></label>
+                        </details>
+                        <button id="route-add" class="tool-button">"Add route"</button>
+                        <select id="route-list" aria-label="Active modulation routes"></select>
+                        <button id="route-remove" class="tool-button">"Remove selected"</button>
+                    </details>
                     <section class="settings post-settings">
                         <h3>"Post-processing"</h3>
                         <label for="bloom">"Bloom"<output id="bloom-value">"35%"</output></label>
@@ -101,6 +155,8 @@ pub fn studio() -> impl IntoView {
                     </section>
                     <section class="settings signal-settings">
                         <h3>"Audio analysis"</h3>
+                        <label for="sensitivity">"Sensitivity"<output id="sensitivity-value">"50%"</output></label>
+                        <input id="sensitivity" type="range" min="0" max="100" value="50" />
                         <label for="fft-size">"FFT window"<select id="fft-size"><option>"1024"</option><option selected>"2048"</option><option>"4096"</option></select></label>
                         <dl class="diagnostics">
                             <div><dt>"RMS"</dt><dd id="audio-rms">"0.00"</dd></div>

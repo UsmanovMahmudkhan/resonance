@@ -68,7 +68,7 @@ struct Spark {
     let trails = frame.post.y * (1.0 - frame.post.w)
         * (0.25 + clamp(length(speed.xyz), 0.0, 1.0));
     let quad_offset = turn(uv * vec2f(1.0 + trails * 3.1, 1.0), heading) * size * 2.0 / frame.view.xy;
-    let center = vec2f(p.x / aspect, p.y) * 2.3 / depth + vec2f(0.020, 0.11);
+    let center = vec2f(p.x / aspect, p.y) * 2.3 / depth + vec2f(0.020, 0.11) + frame.look.xy * vec2f(0.32,-0.32);
     let tint = mix(violet(point.w), vec3f(0.70, 0.72, 1.0), pow(speed.w, 6.0) * 0.8);
     return Spark(vec4f(center + quad_offset, clamp(depth * 0.2,0.0,0.99), 1.0),
         uv, tint * brightness, trails);

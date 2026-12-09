@@ -6,37 +6,23 @@ use web_sys::{Event, KeyboardEvent, PointerEvent};
 
 use resonance_dsp::analyzer::FftSize;
 
+use resonance_presets::modulation::Signals;
 use resonance_renderer::Frame;
 use resonance_scenes::SceneId;
 
-use crate::{audio, dom, viewport::Viewport};
+use crate::{
+    audio,
+    creative::{self, Creative},
+    dom,
+    viewport::Viewport,
+};
 
 pub fn start() {
     let viewport = Viewport::new();
     let stage = dom::element("viewport");
-    let controls = Rc::new([0.65_f32, 0.5, 0.0, 0.35, 0.25, 0.4].map(Cell::new));
-    for (index, (id, scale, suffix)) in [
-        ("intensity", 0.01, "%"),
-        ("motion", 0.01, "%"),
-        ("hue", 1.0, "°"),
-        ("bloom", 0.01, "%"),
-        ("trails", 0.01, "%"),
-        ("exposure", 0.01, "%"),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let controls = controls.clone();
-        let slider = dom::input(id);
-        dom::listen::<Event>(&slider.clone(), "input", move |_| {
-            let value = slider.value_as_number() as f32;
-            if value.is_finite() {
-                controls[index].set(value * scale);
-                dom::text(&format!("{id}-value"), &format!("{value:.0}{suffix}"));
-            }
-        });
-    }
     let scene = bind_scenes();
+    creative::add_matrix_options();
+    let creative = Creative::bind(scene.clone());
     let pointer = bind_pointer();
     audio::bind();
     panel("library");
@@ -46,6 +32,7 @@ pub fn start() {
     dom::click("cinema", cinema);
     dom::click("fullscreen", fullscreen);
     let scene_key = scene.clone();
+    let creative_key = creative.clone();
     dom::listen::<KeyboardEvent>(&dom::document(), "keydown", move |event| {
         if event.ctrl_key() || event.alt_key() || event.meta_key() {
             return;
@@ -65,6 +52,7 @@ pub fn start() {
             "f" | "F" => fullscreen(),
             "h" | "H" => cinema(),
             " " => audio::toggle_transport(),
+            "r" | "R" => creative_key.borrow_mut().randomize(),
             "ArrowLeft" => select_scene(&scene_key, (scene_key.get() as usize + 7) % 8),
             "ArrowRight" => select_scene(&scene_key, (scene_key.get() as usize + 1) % 8),
             "Escape" => {
@@ -102,11 +90,6 @@ pub fn start() {
         let scale = dom::window().device_pixel_ratio().clamp(1.0, 2.0);
         let w = (stage.client_width() as f64 * scale).max(1.0) as u32;
         let h = (stage.client_height() as f64 * scale).max(1.0) as u32;
-        let motion = if reduced.as_ref().is_some_and(|query| query.matches()) {
-            0.0
-        } else {
-            controls[1].get()
-        };
         if timestamp - last_audio >= 200.0 {
             audio.configure(match dom::select("fft-size").value().as_str() {
                 "1024" => FftSize::Small,
@@ -118,24 +101,45 @@ pub fn start() {
             last_audio = timestamp;
         }
         let features = audio.update(dt as f32 * 0.001);
+        let p = pointer.get();
+        let (controls, seed) = creative.borrow_mut().modulate(Signals {
+            audio: features,
+            pointer: [p[0], p[1]],
+            time: elapsed,
+            dt: dt as f32 * 0.001,
+        });
+        let motion = if reduced.as_ref().is_some_and(|query| query.matches()) {
+            0.0
+        } else {
+            controls.motion
+        };
         frame.clock = [elapsed, dt as f32 * 0.001, 0.0, 0.0];
-        frame.view = [w as f32, h as f32, 48.0, scene.get() as u8 as f32];
-        frame.pointer = pointer.get();
-        frame.scene[0] = dom::select("scene-form")
-            .value()
-            .parse::<f32>()
-            .unwrap_or(0.0);
-        frame.scene[1] = dom::input("scene-count").value_as_number() as f32;
-        frame.post = [controls[3].get(), controls[4].get(), controls[5].get(), 0.0];
-        frame.scene[2] = (dom::input("scene-extra").value_as_number() / 100.0) as f32;
-        frame.scene[3] = 3.0;
-        frame.settings = [
-            controls[0].get(),
-            motion,
-            controls[2].get() / 360.0,
-            0.31459,
+        frame.view = [w as f32, h as f32, 64.0, scene.get() as u8 as f32];
+        frame.pointer = p;
+        frame.look = [controls.pan[0], controls.pan[1], 0.0, 0.0];
+        frame.scene = [
+            u8::from(controls.mode) as f32,
+            controls.detail as f32,
+            controls.amount,
+            3.0,
         ];
-        frame.set_audio(features);
+        frame.post = [controls.bloom, controls.trails, controls.exposure, 0.0];
+        frame.settings = [
+            controls.intensity,
+            motion,
+            controls.hue,
+            seed as f32 / 16_777_215.0,
+        ];
+        let color = |[r, g, b]: [u8; 3]| {
+            [
+                r as f32 / 255.0,
+                g as f32 / 255.0,
+                b as f32 / 255.0,
+                f32::from(controls.gradient.enabled),
+            ]
+        };
+        frame.colors = [color(controls.gradient.start), color(controls.gradient.end)];
+        Creative::set_audio_sensitivity(&mut frame, features, controls.sensitivity);
         let (w, h) = Viewport::draw(&viewport, &frame, w, h);
         if (w, h) != resolution {
             resolution = (w, h);
@@ -162,18 +166,10 @@ fn bind_scenes() -> Rc<Cell<SceneId>> {
             dom::listen::<Event>(&button, "click", move |_| select_scene(&scene, index));
         }
     }
-    let slider = dom::input("scene-count");
-    dom::listen::<Event>(&slider.clone(), "input", move |_| {
-        dom::text("scene-count-value", &slider.value());
-    });
-    let extra = dom::input("scene-extra");
-    dom::listen::<Event>(&extra.clone(), "input", move |_| {
-        dom::text("scene-extra-value", &format!("{}%", extra.value()));
-    });
     scene
 }
 
-fn select_scene(scene: &Cell<SceneId>, index: usize) {
+pub(crate) fn select_scene(scene: &Cell<SceneId>, index: usize) {
     let selected = SceneId::ALL[index];
     if scene.replace(selected) == selected {
         return;
