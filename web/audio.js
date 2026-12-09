@@ -1,0 +1,230 @@
+let graph;
+let source;
+let request = 0;
+
+function audioGraph() {
+  if (graph) return graph;
+  const Context = globalThis.AudioContext ?? globalThis.webkitAudioContext;
+  if (!Context) throw new Error('Web Audio is unavailable.');
+  const context = new Context();
+  const analysis = context.createAnalyser();
+  analysis.fftSize = 2048;
+  analysis.smoothingTimeConstant = 0;
+  const output = context.createGain();
+  output.gain.value = 0.75;
+  output.connect(context.destination);
+  const recording = context.createMediaStreamDestination();
+  graph = { context, analysis, output, recording };
+  return graph;
+}
+
+export async function activate() {
+  const { context } = audioGraph();
+  await context.resume();
+  return context.sampleRate;
+}
+
+function dispose(item) {
+  if (!item) return;
+  item.node?.disconnect();
+  if (item.media) {
+    item.media.pause();
+    item.media.removeAttribute('src');
+    item.media.load();
+    URL.revokeObjectURL(item.url);
+  }
+  item.stream?.getTracks().forEach(track => track.stop());
+  if (item.voice) {
+    item.voice.onended = null;
+    try { item.voice.stop(); } catch {}
+    item.voice.disconnect();
+  }
+}
+
+function select(item) {
+  const old = source;
+  source = item;
+  dispose(old);
+}
+
+function route(node, audible) {
+  node.connect(graph.analysis);
+  node.connect(graph.recording);
+  if (audible) node.connect(graph.output);
+}
+
+export async function loadFile(file) {
+  if (file.size === 0) throw new Error('The selected audio file is empty.');
+  const ticket = ++request;
+  await activate();
+  if (ticket !== request) return;
+  const url = URL.createObjectURL(file);
+  const media = new Audio();
+  media.preload = 'auto';
+  media.src = url;
+  const item = { kind: 'file', name: file.name, media, url };
+  try {
+    item.node = graph.context.createMediaElementSource(media);
+    const failure = new Promise((_, reject) => {
+      const fail = () => reject(new Error('This browser could not decode the selected audio file.'));
+      media.addEventListener('error', fail, { once: true });
+    });
+    await Promise.race([media.play(), failure]);
+    if (ticket !== request) {
+      dispose(item);
+      return;
+    }
+    route(item.node, true);
+    select(item);
+  } catch (error) {
+    dispose(item);
+    if (ticket === request) throw error;
+  }
+}
+
+function playDemo(item) {
+  const node = graph.context.createBufferSource();
+  node.buffer = item.buffer;
+  node.loop = true;
+  route(node, true);
+  node.start(0, item.offset);
+  item.started = graph.context.currentTime;
+  item.voice = node;
+}
+
+export async function demo(pcm) {
+  const ticket = ++request;
+  const rate = await activate();
+  if (ticket !== request) return;
+  const buffer = graph.context.createBuffer(1, pcm.length, rate);
+  buffer.copyToChannel(pcm, 0);
+  const item = { kind: 'demo', name: 'Afterimage', buffer, offset: 0 };
+  playDemo(item);
+  select(item);
+}
+
+export async function capture(display) {
+  const kind = display ? 'display' : 'microphone';
+  const media = navigator.mediaDevices;
+  if (!media || (display ? !media.getDisplayMedia : !media.getUserMedia)) {
+    throw new Error(display ? 'Display capture is unavailable in this browser.' : 'Microphone capture requires a secure browser context.');
+  }
+  const ticket = ++request;
+  const pending = display
+    ? media.getDisplayMedia({ video: true, audio: true })
+    : media.getUserMedia({ audio: true, video: false });
+  const resume = activate();
+  let stream;
+  try {
+    [stream] = await Promise.all([pending, resume]);
+    if (ticket !== request) {
+      stream.getTracks().forEach(track => track.stop());
+      return;
+    }
+    const track = stream.getAudioTracks()[0];
+    if (!track) throw new Error('The selected display does not provide audio. Enable tab audio in the sharing dialog.');
+    const item = {
+      kind, stream, name: display ? 'Display audio' : 'Microphone',
+      node: graph.context.createMediaStreamSource(stream),
+    };
+    for (const track of stream.getTracks()) {
+      track.addEventListener('ended', () => {
+        if (source === item) select(undefined);
+      }, { once: true });
+    }
+    route(item.node, false);
+    select(item);
+  } catch (error) {
+    if (stream) stream.getTracks().forEach(track => track.stop());
+    else pending.then(value => value.getTracks().forEach(track => track.stop()), () => {});
+    if (error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError') {
+      throw new Error(display ? 'Display sharing was canceled or denied.' : 'Microphone access was denied. You can still play a local file or the demo.');
+    }
+    if (ticket === request) throw error;
+  }
+}
+
+export function stop() {
+  request++;
+  select(undefined);
+}
+
+function position(item) {
+  if (item.kind === 'file') return item.media.currentTime;
+  if (item.kind === 'demo') {
+    const elapsed = item.voice ? graph.context.currentTime - item.started : 0;
+    return (elapsed + item.offset) % item.buffer.duration;
+  }
+  return 0;
+}
+
+function pauseDemo(item) {
+  item.offset = position(item);
+  item.voice.stop();
+  item.voice.disconnect();
+  item.voice = undefined;
+}
+
+export async function toggle() {
+  const item = source;
+  if (!item) return;
+  if (item.kind === 'file') {
+    if (!item.media.paused) item.media.pause();
+    else {
+      await activate();
+      if (source === item) await item.media.play();
+    }
+  } else if (item.kind === 'demo') {
+    if (item.voice) pauseDemo(item);
+    else {
+      await activate();
+      if (source === item && !item.voice) playDemo(item);
+    }
+  } else {
+    stop();
+  }
+}
+
+export function seek(seconds) {
+  const item = source;
+  if (!item || !Number.isFinite(seconds)) return;
+  if (item.kind === 'file' && Number.isFinite(item.media.duration)) {
+    item.media.currentTime = Math.max(0, Math.min(item.media.duration, seconds));
+  } else if (item.kind === 'demo') {
+    const playing = Boolean(item.voice);
+    if (playing) pauseDemo(item);
+    item.offset = Math.max(0, Math.min(item.buffer.duration - 0.001, seconds));
+    if (playing) playDemo(item);
+  }
+}
+
+export function volume(level) {
+  if (graph && Number.isFinite(level)) {
+    graph.output.gain.setTargetAtTime(Math.max(0, Math.min(1, level)), graph.context.currentTime, 0.02);
+  }
+}
+
+function playing(item) {
+  if (item.kind === 'file') return !item.media.paused && !item.media.ended;
+  return item.kind !== 'demo' || Boolean(item.voice);
+}
+
+export function state() {
+  const item = source;
+  if (!item) return ['silent', 'Silent preview', false, 0, 0];
+  const duration = item.kind === 'file' ? item.media.duration : (item.buffer?.duration ?? 0);
+  return [item.kind, item.name, playing(item), position(item), Number.isFinite(duration) ? duration : 0];
+}
+
+export function analyserSamples(buffer) {
+  if (!source || !playing(source)) return 0;
+  if (graph.analysis.fftSize !== buffer.length) graph.analysis.fftSize = buffer.length;
+  graph.analysis.getFloatTimeDomainData(buffer);
+  return graph.context.sampleRate;
+}
+
+export function recordingStream() {
+  return graph?.recording.stream ?? null;
+}
+
+globalThis.addEventListener('pagehide', stop);

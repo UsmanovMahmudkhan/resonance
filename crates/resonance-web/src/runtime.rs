@@ -4,7 +4,7 @@ use std::rc::Rc;
 use wasm_bindgen::{JsCast, closure::Closure};
 use web_sys::{CanvasRenderingContext2d, Event, HtmlCanvasElement, KeyboardEvent};
 
-use crate::{dom, preview::Preview};
+use crate::{audio, dom, preview::Preview};
 
 pub fn start() {
     let canvas: HtmlCanvasElement = dom::element("visual").unchecked_into();
@@ -38,6 +38,7 @@ pub fn start() {
             }
         });
     }
+    audio::bind();
     panel("library");
     panel("inspector");
     refresh_panels();
@@ -62,6 +63,7 @@ pub fn start() {
         match event.key().as_str() {
             "f" | "F" => fullscreen(),
             "h" | "H" => cinema(),
+            " " => audio::toggle_transport(),
             "Escape" => {
                 let classes = dom::element("studio").class_list();
                 for class in ["mobile-inspector", "mobile-library", "cinema"] {
@@ -76,6 +78,8 @@ pub fn start() {
     dom::text("backend", "Canvas 2D");
     let mut previous = None::<f64>;
     let mut last_report = 0.0;
+    let mut last_audio = 0.0;
+    let mut audio = audio::Audio::new();
     let mut elapsed = 0.0_f32;
     let mut frames = 0_u32;
     let mut resolution = (0, 0);
@@ -101,7 +105,19 @@ pub fn start() {
         } else {
             controls[1].get()
         };
-        preview.render(elapsed, controls[0].get(), motion, controls[2].get());
+        let samples = audio.samples();
+        let rms =
+            (samples.iter().map(|value| value * value).sum::<f32>() / samples.len() as f32).sqrt();
+        preview.render(
+            elapsed,
+            (controls[0].get() + rms * 2.0).min(1.5),
+            motion,
+            controls[2].get(),
+        );
+        if timestamp - last_audio >= 200.0 {
+            audio::refresh();
+            last_audio = timestamp;
+        }
         if (w, h) != resolution {
             resolution = (w, h);
             dom::text("resolution", &format!("{w} × {h}"));
