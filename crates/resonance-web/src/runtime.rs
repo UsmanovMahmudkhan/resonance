@@ -84,6 +84,13 @@ pub fn start() {
     let mut frame = Frame::new();
     let mut quality = StudioQuality::new();
     let dpr = dom::window();
+    let frozen = dpr
+        .location()
+        .search()
+        .unwrap_or_default()
+        .trim_start_matches('?')
+        .split('&')
+        .any(|part| part == "freeze=1");
     let performance = dpr.performance();
     let document = dom::document();
     let fft = dom::select("fft-size");
@@ -155,7 +162,11 @@ pub fn start() {
         } else {
             controls.motion
         };
-        frame.clock = [elapsed, dt as f32 * 0.001, playback, 0.0];
+        frame.clock = if frozen {
+            [3.25, 0.0, playback, 0.0]
+        } else {
+            [elapsed, dt as f32 * 0.001, playback, 0.0]
+        };
         frame.view = [
             w as f32,
             h as f32,

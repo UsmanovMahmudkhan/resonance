@@ -68,3 +68,61 @@ test('all WebGPU scenes submit rendered frames without validation errors', async
   await expect(page.locator('#visual-gpu')).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('a frozen spectrum is deterministic across fresh browser pages', async ({ context }) => {
+  const signatures = [];
+  for (let i = 0; i < 2; i++) {
+    const page = await context.newPage();
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/?renderer=canvas&freeze=1');
+    await page.getByRole('button', { name: /Spectrum/ }).click();
+    await expect(page.locator('#resolution')).toHaveText(/\d+ × \d+/);
+    const signature = await page.locator('#visual').evaluate(async canvas => {
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return canvas.toDataURL('image/png');
+    });
+    signatures.push(signature);
+    await page.close();
+  }
+  expect(signatures[0]).toBe(signatures[1]);
+});
+
+test('a lost WebGPU device recovers while audio continues playing', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (!globalThis.GPUAdapter) return;
+    const original = GPUAdapter.prototype.requestDevice;
+    GPUAdapter.prototype.requestDevice = async function(...args) {
+      const device = await original.apply(this,args);
+      globalThis.lastTestDevice = device;
+      return device;
+    };
+  });
+  await page.goto('/');
+  const available = await page.evaluate(async () => Boolean(await navigator.gpu?.requestAdapter()));
+  test.skip(!available, 'Chromium has no WebGPU adapter on this runner');
+  await expect(page.locator('#backend')).toHaveText('WebGPU');
+  await page.getByRole('button', { name: 'Start Experience' }).click();
+  await expect(page.locator('#viewport-signal')).toHaveText('AUDIO ACTIVE');
+  await page.evaluate(() => {
+    globalThis.lostTestDevice = globalThis.lastTestDevice;
+    globalThis.lostTestDevice.destroy();
+  });
+  await page.waitForFunction(() => globalThis.lastTestDevice !== globalThis.lostTestDevice);
+  await expect(page.locator('#backend')).toHaveText('WebGPU');
+  await expect(page.locator('#viewport-signal')).toHaveText('AUDIO ACTIVE');
+});
+
+test('profile changes lower the render budget during sustained playback', async ({ page }) => {
+  await page.goto('/?renderer=canvas');
+  const quality = page.getByRole('combobox', { name: 'Quality', exact: true });
+  await quality.selectOption('High');
+  await expect(page.locator('#resolution')).toHaveText(/\d+ × \d+/);
+  const high = await page.locator('#visual').evaluate(canvas => canvas.width);
+  await quality.selectOption('Eco');
+  await expect.poll(() => page.locator('#visual').evaluate(canvas => canvas.width)).toBeLessThan(high);
+  await page.getByRole('button', { name: 'Start Experience' }).click();
+  await expect(page.locator('#viewport')).toHaveAttribute('data-engine','playing');
+  await page.getByRole('button', { name: /Aurora/ }).click();
+  await page.waitForFunction(() => Number(document.querySelector('#viewport').dataset.frameMs) > 0);
+  await expect(page.locator('#viewport-signal')).toHaveText('AUDIO ACTIVE');
+});

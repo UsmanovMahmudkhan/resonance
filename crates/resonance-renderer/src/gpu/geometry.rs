@@ -58,12 +58,12 @@ impl Terrain {
             source: TERRAIN_SHADER,
             name: "Horizon mesh",
             entry: ["terrain_mesh", "terrain_surface"],
-            layout: &[frame, &layout],
+            layout: &[Some(frame), Some(&layout)],
             vertices: &[],
             depth: Some(DepthStencilState {
                 format: DEPTH,
-                depth_write_enabled: true,
-                depth_compare: CompareFunction::Less,
+                depth_write_enabled: Some(true),
+                depth_compare: Some(CompareFunction::Less),
                 stencil: StencilState::default(),
                 bias: DepthBiasState::default(),
             }),
@@ -163,6 +163,7 @@ impl Terrain {
             label: Some("Horizon terrain with depth"),
             color_attachments: &[Some(RenderPassColorAttachment {
                 view: target,
+                depth_slice: None,
                 resolve_target: None,
                 ops: Operations {
                     load: LoadOp::Load,
@@ -201,12 +202,12 @@ impl Synapse {
             source: NETWORK_SHADER,
             name: "Synapse instances",
             entry: ["network_geometry", "network_ink"],
-            layout: &[frame],
-            vertices: &[VertexBufferLayout {
+            layout: &[Some(frame)],
+            vertices: &[Some(VertexBufferLayout {
                 array_stride: size_of::<Link>() as u64,
                 step_mode: VertexStepMode::Instance,
                 attributes: &vertex_attr_array![0 => Float32x4, 1 => Float32x4],
-            }],
+            })],
             depth: None,
             color: ColorTargetState {
                 format,
@@ -266,8 +267,8 @@ struct GeometryDescriptor<'a> {
     source: &'a str,
     name: &'a str,
     entry: [&'a str; 2],
-    layout: &'a [&'a BindGroupLayout],
-    vertices: &'a [VertexBufferLayout<'a>],
+    layout: &'a [Option<&'a BindGroupLayout>],
+    vertices: &'a [Option<VertexBufferLayout<'a>>],
     depth: Option<DepthStencilState>,
     color: ColorTargetState,
 }
@@ -281,7 +282,7 @@ impl GeometryDescriptor<'_> {
         let layout = device.create_pipeline_layout(&PipelineLayoutDescriptor {
             label: Some(self.name),
             bind_group_layouts: self.layout,
-            push_constant_ranges: &[],
+            immediate_size: 0,
         });
         device.create_render_pipeline(&RenderPipelineDescriptor {
             label: Some(self.name),
@@ -301,7 +302,7 @@ impl GeometryDescriptor<'_> {
             primitive: PrimitiveState::default(),
             depth_stencil: self.depth,
             multisample: MultisampleState::default(),
-            multiview: None,
+            multiview_mask: None,
             cache: None,
         })
     }

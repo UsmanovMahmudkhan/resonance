@@ -2,6 +2,7 @@ let graph;
 let source;
 let request = 0;
 let revision = 0;
+let pendingFile;
 
 function audioGraph() {
   if (graph) return graph;
@@ -24,6 +25,13 @@ export async function activate() {
   const { context } = audioGraph();
   await context.resume();
   return context.sampleRate;
+}
+
+function beginRequest() {
+  const ticket = ++request;
+  pendingFile?.();
+  pendingFile = undefined;
+  return ticket;
 }
 
 function dispose(item) {
@@ -63,9 +71,12 @@ function route(node, audible) {
 
 export async function loadFile(file) {
   if (file.size === 0) throw new Error('The selected audio file is empty.');
-  const ticket = ++request;
-  await activate();
-  if (ticket !== request) return;
+  const ticket = beginRequest();
+  const library = audioGraph();
+  const userActive = navigator.userActivation?.isActive ?? true;
+  const autoplay = library.context.state === 'running' || userActive;
+  if (autoplay) await activate();
+  if (ticket !== request) return false;
   const url = URL.createObjectURL(file);
   const media = new Audio();
   media.preload = 'auto';
@@ -73,20 +84,31 @@ export async function loadFile(file) {
   const item = { kind: 'file', name: file.name, media, url };
   try {
     item.node = graph.context.createMediaElementSource(media);
+    const cancellation = new Promise((_, reject) => {
+      pendingFile = () => reject(new DOMException('Source replaced', 'AbortError'));
+    });
     const failure = new Promise((_, reject) => {
       const fail = () => reject(new Error('This browser could not decode the selected audio file.'));
       media.addEventListener('error', fail, { once: true });
     });
-    await Promise.race([media.play(), failure]);
+    if (autoplay) {
+      await Promise.race([media.play(), failure, cancellation]);
+    } else if (media.readyState < HTMLMediaElement.HAVE_METADATA) {
+      const metadata = new Promise(resolve => media.addEventListener('loadedmetadata', resolve, { once: true }));
+      await Promise.race([metadata, failure, cancellation]);
+    }
     if (ticket !== request) {
       dispose(item);
-      return;
+      return false;
     }
     route(item.node, true);
     select(item);
   } catch (error) {
     dispose(item);
     if (ticket === request) throw error;
+    return false;
+  } finally {
+    if (ticket === request) pendingFile = undefined;
   }
 }
 
@@ -100,11 +122,14 @@ function playDemo(item) {
   item.voice = node;
 }
 
-export async function demo(pcm) {
-  const ticket = ++request;
-  const rate = await activate();
-  if (ticket !== request) return;
-  const buffer = graph.context.createBuffer(1, pcm.length, rate);
+export async function prepareDemo() {
+  const ticket = beginRequest();
+  return [ticket, await activate()];
+}
+
+export async function demo(ticket, pcm) {
+  if (ticket !== request) return false;
+  const buffer = graph.context.createBuffer(1, pcm.length, graph.context.sampleRate);
   buffer.copyToChannel(pcm, 0);
   const item = { kind: 'demo', name: 'Afterimage', buffer, offset: 0 };
   playDemo(item);
@@ -117,17 +142,17 @@ export async function capture(display) {
   if (!media || (display ? !media.getDisplayMedia : !media.getUserMedia)) {
     throw new Error(display ? 'Display capture is unavailable in this browser.' : 'Microphone capture requires a secure browser context.');
   }
-  const ticket = ++request;
+  const ticket = beginRequest();
   const pending = display
     ? media.getDisplayMedia({ video: true, audio: true })
-    : media.getUserMedia({ audio: true, video: false });
+    : media.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }, video: false });
   const resume = activate();
   let stream;
   try {
     [stream] = await Promise.all([pending, resume]);
     if (ticket !== request) {
       stream.getTracks().forEach(track => track.stop());
-      return;
+      return false;
     }
     const track = stream.getAudioTracks()[0];
     if (!track) throw new Error('The selected display does not provide audio. Enable tab audio in the sharing dialog.');
@@ -145,6 +170,7 @@ export async function capture(display) {
   } catch (error) {
     if (stream) stream.getTracks().forEach(track => track.stop());
     else pending.then(value => value.getTracks().forEach(track => track.stop()), () => {});
+    if (ticket !== request) return false;
     if (error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError') {
       throw new Error(display ? 'Display sharing was canceled or denied.' : 'Microphone access was denied. You can still play a local file or the demo.');
     }
@@ -153,7 +179,7 @@ export async function capture(display) {
 }
 
 export function stop() {
-  request++;
+  beginRequest();
   select(undefined);
 }
 

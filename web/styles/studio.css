@@ -210,3 +210,8 @@ meter::-webkit-meter-optimum-value { background: #aa92f6; }
 #record-clock:empty { display: none; }
 @media (max-width: 700px) { .capture-controls { gap: 4px; } .capture-controls .tool-button { padding-inline: 5px; } }
 @media (max-width: 470px) { .transport-side .volume { display: none; } }
+.settings .mobile-volume { display: none; }
+@media (max-width: 470px) {
+  .settings .mobile-volume { display: flex; align-items: center; }
+  .mobile-volume input[type="range"] { width: 55%; margin: 0; }
+}

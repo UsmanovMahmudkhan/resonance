@@ -44,6 +44,7 @@ pub fn studio() -> impl IntoView {
                             <button id="display-source" class="tool-button">"Tab audio"</button>
                         </div>
                         <input id="audio-file" type="file" accept="audio/*,.flac,.ogg,.aac" aria-label="Local audio file" hidden />
+                        <label class="mobile-volume" for="mobile-volume">"Volume"<input id="mobile-volume" type="range" min="0" max="100" value="75" /></label>
                         <p class="helper">"Drop audio in the viewport. Files stay on this device."</p>
                     </section>
                     <section class="settings preset-settings">

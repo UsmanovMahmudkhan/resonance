@@ -49,8 +49,8 @@ impl ParticlePipeline {
         });
         let layout = device.create_pipeline_layout(&PipelineLayoutDescriptor {
             label: Some("Particle compute layout"),
-            bind_group_layouts: &[frame_layout, &layout],
-            push_constant_ranges: &[],
+            bind_group_layouts: &[Some(frame_layout), Some(&layout)],
+            immediate_size: 0,
         });
         let simulation = device.create_compute_pipeline(&ComputePipelineDescriptor {
             label: Some("Gravity and curl motion"),
@@ -62,8 +62,8 @@ impl ParticlePipeline {
         });
         let layout = device.create_pipeline_layout(&PipelineLayoutDescriptor {
             label: Some("Particle render layout"),
-            bind_group_layouts: &[frame_layout],
-            push_constant_ranges: &[],
+            bind_group_layouts: &[Some(frame_layout)],
+            immediate_size: 0,
         });
         let pipeline = device.create_render_pipeline(&RenderPipelineDescriptor {
             label: Some("Particle quads"),
@@ -72,11 +72,11 @@ impl ParticlePipeline {
                 module: &module,
                 entry_point: Some("spark"),
                 compilation_options: PipelineCompilationOptions::default(),
-                buffers: &[VertexBufferLayout {
+                buffers: &[Some(VertexBufferLayout {
                     array_stride: size_of::<Particle>() as u64,
                     step_mode: VertexStepMode::Instance,
                     attributes: &vertex_attr_array![0 => Float32x4, 1 => Float32x4],
-                }],
+                })],
             },
             fragment: Some(FragmentState {
                 module: &module,
@@ -98,7 +98,7 @@ impl ParticlePipeline {
             primitive: PrimitiveState::default(),
             depth_stencil: None,
             multisample: MultisampleState::default(),
-            multiview: None,
+            multiview_mask: None,
             cache: None,
         });
         Self {

@@ -7,6 +7,18 @@ const root = await realpath(resolve(dirname(fileURLToPath(import.meta.url)), '..
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css',
   '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png' };
 const expectedOrigin = 'http://127.0.0.1';
+const generatedHeaders = await readFile(resolve(root, '_headers'), 'utf8').catch(error => {
+  if (error.code === 'ENOENT') return '';
+  throw error;
+});
+const policy = generatedHeaders.match(/^  Content-Security-Policy: (.+)$/m)?.[1];
+const headers = {
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'X-Frame-Options': 'DENY',
+  'Permissions-Policy': 'camera=(), geolocation=(), microphone=(self), display-capture=(self)',
+  ...(policy ? { 'Content-Security-Policy': policy } : {}),
+};
 
 createServer(async (request, response) => {
   try {
@@ -25,7 +37,7 @@ createServer(async (request, response) => {
     response.writeHead(200, {
       'Content-Type': types[extname(file)] ?? 'application/octet-stream',
       'Content-Length': bytes.length,
-      'X-Content-Type-Options': 'nosniff',
+      ...headers,
     });
     response.end(request.method === 'HEAD' ? undefined : bytes);
   } catch {

@@ -13,10 +13,11 @@ use crate::dom;
 
 #[wasm_bindgen(raw_module = "/audio.js")]
 extern "C" {
-    fn activate() -> Promise;
+    #[wasm_bindgen(js_name = prepareDemo)]
+    fn prepare_demo() -> Promise;
     #[wasm_bindgen(js_name = loadFile)]
     fn load_file(file: File) -> Promise;
-    fn demo(samples: &Float32Array) -> Promise;
+    fn demo(ticket: u32, samples: &Float32Array) -> Promise;
     fn capture(display: bool) -> Promise;
     fn stop();
     fn toggle() -> Promise;
@@ -133,6 +134,7 @@ fn load(file: File) {
 fn run(promise: Promise, success: &'static str) {
     spawn_local(async move {
         match JsFuture::from(promise).await {
+            Ok(value) if value.as_bool() == Some(false) => {}
             Ok(_) => {
                 let _ = dom::element("viewport").remove_attribute("data-audio-error");
                 volume(dom::input("volume").value_as_number() / 100.0);
@@ -156,14 +158,16 @@ fn report_error(error: JsValue) {
 
 fn start_demo() {
     dom::text("message", "Preparing procedural audio…");
-    let activation = activate();
+    let activation = prepare_demo();
     spawn_local(async move {
         match JsFuture::from(activation).await {
-            Ok(rate) => {
-                let samples =
-                    resonance_dsp::demo::afterimage(rate.as_f64().unwrap_or(48_000.0) as u32);
+            Ok(value) => {
+                let values = Array::from(&value);
+                let ticket = values.get(0).as_f64().unwrap_or_default() as u32;
+                let rate = values.get(1).as_f64().unwrap_or(48_000.0) as u32;
+                let samples = resonance_dsp::demo::afterimage(rate);
                 run(
-                    demo(&Float32Array::from(samples.as_slice())),
+                    demo(ticket, &Float32Array::from(samples.as_slice())),
                     "Procedural demo playing",
                 );
             }
@@ -206,9 +210,13 @@ pub fn bind() {
         }
         input.set_value("");
     });
-    dom::listen::<Event>(&dom::input("volume"), "input", |_| {
-        volume(dom::input("volume").value_as_number() / 100.0);
-    });
+    for (id, other) in [("volume", "mobile-volume"), ("mobile-volume", "volume")] {
+        dom::listen::<Event>(&dom::input(id), "input", move |_| {
+            let level = dom::input(id).value_as_number();
+            dom::input(other).set_value_as_number(level);
+            volume(level / 100.0);
+        });
+    }
     dom::listen::<Event>(&dom::input("seek"), "input", |_| {
         seek(dom::input("seek").value_as_number());
     });

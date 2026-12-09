@@ -65,9 +65,9 @@ impl Gpu {
         if tier == Tier::WebGpu && !util::is_browser_webgpu_supported().await {
             return Err("No WebGPU adapter available".into());
         }
-        let instance = Instance::new(&InstanceDescriptor {
+        let instance = Instance::new(InstanceDescriptor {
             backends: tier.backends(),
-            ..Default::default()
+            ..InstanceDescriptor::new_without_display_handle()
         });
         let surface = instance
             .create_surface(SurfaceTarget::Canvas(canvas.clone()))
@@ -77,9 +77,10 @@ impl Gpu {
                 power_preference: PowerPreference::HighPerformance,
                 compatible_surface: Some(&surface),
                 force_fallback_adapter: false,
+                ..Default::default()
             })
             .await
-            .ok_or_else(|| format!("No {} surface adapter available", tier.name()))?;
+            .map_err(|error| format!("No {} surface adapter available: {error}", tier.name()))?;
         let adapter_name = adapter.get_info().name;
         let limits = if tier == Tier::WebGl {
             Limits {
@@ -91,15 +92,13 @@ impl Gpu {
         }
         .using_resolution(adapter.limits());
         let (device, queue) = adapter
-            .request_device(
-                &DeviceDescriptor {
-                    label: Some("RESONANCE"),
-                    required_features: Features::empty(),
-                    required_limits: limits,
-                    memory_hints: MemoryHints::Performance,
-                },
-                None,
-            )
+            .request_device(&DeviceDescriptor {
+                label: Some("RESONANCE"),
+                required_features: Features::empty(),
+                required_limits: limits,
+                memory_hints: MemoryHints::Performance,
+                ..Default::default()
+            })
             .await
             .map_err(|error| error.to_string())?;
         let config = surface
@@ -108,7 +107,7 @@ impl Gpu {
         let lost = Arc::new(AtomicBool::new(false));
         let notify = lost.clone();
         device.set_device_lost_callback(move |_, _| notify.store(true, Ordering::Relaxed));
-        device.push_error_scope(ErrorFilter::Validation);
+        let validation = device.push_error_scope(ErrorFilter::Validation);
         surface.configure(&device, &config);
         let buffer = device.create_buffer(&BufferDescriptor {
             label: Some("Frame uniform"),
@@ -139,8 +138,8 @@ impl Gpu {
         });
         let pipeline_layout = device.create_pipeline_layout(&PipelineLayoutDescriptor {
             label: Some("Viewport pipeline layout"),
-            bind_group_layouts: &[&layout],
-            push_constant_ranges: &[],
+            bind_group_layouts: &[Some(&layout)],
+            immediate_size: 0,
         });
         let shader = device.create_shader_module(ShaderModuleDescriptor {
             label: Some("Viewport WGSL"),
@@ -160,7 +159,7 @@ impl Gpu {
         let fluid = (tier == Tier::WebGpu).then(|| Fluid::new(&device, &layout, scene_format));
         let terrain = Terrain::create(&device, &layout, scene_format);
         let synapse = Synapse::create(&device, &layout, scene_format);
-        if let Some(error) = device.pop_error_scope().await {
+        if let Some(error) = validation.pop().await {
             return Err(error.to_string());
         }
         Ok(Self {
@@ -188,9 +187,9 @@ impl Gpu {
         (self.config.width, self.config.height)
     }
 
-    pub fn render(&mut self, frame: &Frame, width: u32, height: u32) -> Result<(), SurfaceError> {
+    pub fn render(&mut self, frame: &Frame, width: u32, height: u32) -> bool {
         if self.lost.load(Ordering::Relaxed) {
-            return Err(SurfaceError::Lost);
+            return false;
         }
         let limit = self.device.limits().max_texture_dimension_2d;
         let width = width.clamp(1, limit);
@@ -203,12 +202,15 @@ impl Gpu {
             self.surface.configure(&self.device, &self.config);
         }
         let target = match self.surface.get_current_texture() {
-            Err(SurfaceError::Outdated) => {
-                self.surface.configure(&self.device, &self.config);
-                return Ok(());
+            CurrentSurfaceTexture::Success(target) | CurrentSurfaceTexture::Suboptimal(target) => {
+                target
             }
-            Err(SurfaceError::Timeout) => return Ok(()),
-            result => result?,
+            CurrentSurfaceTexture::Outdated => {
+                self.surface.configure(&self.device, &self.config);
+                return true;
+            }
+            CurrentSurfaceTexture::Timeout | CurrentSurfaceTexture::Occluded => return true,
+            CurrentSurfaceTexture::Lost | CurrentSurfaceTexture::Validation => return false,
         };
         let view = target
             .texture
@@ -269,6 +271,7 @@ impl Gpu {
                 label: Some("Viewport"),
                 color_attachments: &[Some(RenderPassColorAttachment {
                     view: scene_view,
+                    depth_slice: None,
                     resolve_target: None,
                     ops: Operations {
                         load: LoadOp::Clear(Color::BLACK),
@@ -303,8 +306,8 @@ impl Gpu {
             graph.execute(&mut encoder, frame, &self.binding, &view);
         }
         self.queue.submit([encoder.finish()]);
-        target.present();
-        Ok(())
+        self.queue.present(target);
+        true
     }
 }
 
@@ -337,7 +340,7 @@ fn fullscreen_pipeline(
         primitive: PrimitiveState::default(),
         depth_stencil: None,
         multisample: MultisampleState::default(),
-        multiview: None,
+        multiview_mask: None,
         cache: None,
     })
 }
