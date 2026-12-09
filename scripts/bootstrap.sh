@@ -2,6 +2,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.cargo/bin:$PATH"
+if ! command -v rustup >/dev/null 2>&1; then
+  curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs |
+    sh -s -- -y --profile minimal --default-toolchain none
+fi
 rust_version="$(awk -F '"' '/^channel = / {print $2}' rust-toolchain.toml)"
 trunk_version="$(awk -F '"' '/^trunk-version = / {sub(/^=/, "", $2); print $2}' Trunk.toml)"
 rustup toolchain install "$rust_version" --profile minimal --component rustfmt,clippy --target wasm32-unknown-unknown

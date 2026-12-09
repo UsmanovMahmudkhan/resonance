@@ -4,6 +4,9 @@
 command = "bash scripts/build-netlify.sh"
 publish = "dist"
 
+[build.environment]
+NODE_VERSION = "22"
+
 [[headers]]
 for = "/*"
   [headers.values]
