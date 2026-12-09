@@ -1,5 +1,5 @@
 use wasm_bindgen::{JsCast, closure::Closure};
-use web_sys::{Document, Element, Event, EventTarget, HtmlInputElement, Window};
+use web_sys::{Document, Element, Event, EventTarget, HtmlInputElement, HtmlSelectElement, Window};
 
 pub fn window() -> Window {
     web_sys::window().expect("studio runs in a browser window")
@@ -16,6 +16,10 @@ pub fn element(id: &str) -> Element {
 }
 
 pub fn input(id: &str) -> HtmlInputElement {
+    element(id).unchecked_into()
+}
+
+pub fn select(id: &str) -> HtmlSelectElement {
     element(id).unchecked_into()
 }
 

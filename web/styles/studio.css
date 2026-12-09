@@ -170,3 +170,11 @@ input[type="range"] { accent-color: var(--violet); }
   .volume input { width: 40px; }
   .volume span { display: none; }
 }
+select { max-width: 100%; background: #20202e; border: 1px solid #383447; border-radius: 4px; padding: 4px 6px; font: 10px var(--mono); }
+.diagnostics { display: grid; gap: 5px; margin: 11px 0 0; }
+.diagnostics div { display: flex; justify-content: space-between; gap: 4px; }
+.diagnostics dt { color: var(--soft); font-size: 11px; }
+.diagnostics dd { margin: 0; color: var(--accent); font: 10px var(--mono); }
+.tempo { display: grid; min-width: 72px; gap: 3px; color: var(--accent); white-space: nowrap; font: 10px var(--mono); }
+.tempo small { color: var(--soft); font-size: 8px; }
+@media (max-width: 570px) { .tempo { display: none; } }

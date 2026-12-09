@@ -4,6 +4,8 @@ use std::rc::Rc;
 use wasm_bindgen::{JsCast, closure::Closure};
 use web_sys::{CanvasRenderingContext2d, Event, HtmlCanvasElement, KeyboardEvent};
 
+use resonance_dsp::analyzer::FftSize;
+
 use crate::{audio, dom, preview::Preview};
 
 pub fn start() {
@@ -105,19 +107,23 @@ pub fn start() {
         } else {
             controls[1].get()
         };
-        let samples = audio.samples();
-        let rms =
-            (samples.iter().map(|value| value * value).sum::<f32>() / samples.len() as f32).sqrt();
+        if timestamp - last_audio >= 200.0 {
+            audio.configure(match dom::select("fft-size").value().as_str() {
+                "1024" => FftSize::Small,
+                "4096" => FftSize::Large,
+                _ => FftSize::Medium,
+            });
+            audio::refresh();
+            audio.report();
+            last_audio = timestamp;
+        }
+        let features = audio.update(dt as f32 * 0.001);
         preview.render(
             elapsed,
-            (controls[0].get() + rms * 2.0).min(1.5),
+            (controls[0].get() + features.bands[1] * 0.6).min(1.5),
             motion,
             controls[2].get(),
         );
-        if timestamp - last_audio >= 200.0 {
-            audio::refresh();
-            last_audio = timestamp;
-        }
         if (w, h) != resolution {
             resolution = (w, h);
             dom::text("resolution", &format!("{w} × {h}"));

@@ -56,3 +56,12 @@ test('microphone permission denial keeps the studio usable', async ({ page }) =>
   await page.getByRole('button', { name: 'Start Experience' }).click();
   await expect(page.locator('#viewport-signal')).toHaveText('AUDIO ACTIVE');
 });
+
+test('Rust FFT features update from browser PCM', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Start Experience' }).click();
+  await expect(page.locator('#audio-source-status')).toHaveText('AudioWorklet');
+  await expect(page.locator('#audio-peak')).not.toHaveText('0.00');
+  await page.locator('#fft-size').selectOption('4096');
+  await expect(page.locator('#audio-centroid')).not.toHaveText('0 Hz');
+});

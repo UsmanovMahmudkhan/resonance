@@ -3,6 +3,11 @@ use wasm_bindgen::{JsValue, prelude::wasm_bindgen};
 use wasm_bindgen_futures::{JsFuture, spawn_local};
 use web_sys::{DragEvent, Event, File};
 
+use resonance_dsp::{
+    analyzer::{Analyzer, FftSize},
+    features::AudioFeatures,
+};
+
 use crate::dom;
 
 #[wasm_bindgen(raw_module = "/audio.js")]
@@ -19,32 +24,103 @@ extern "C" {
     fn state() -> Array;
     #[wasm_bindgen(js_name = analyserSamples)]
     fn analyser_samples(buffer: &Float32Array) -> f32;
+    #[wasm_bindgen(js_name = sourceRevision)]
+    fn source_revision() -> u32;
+    #[wasm_bindgen(js_name = sampleStatus)]
+    fn sample_status() -> f32;
+    #[wasm_bindgen(js_name = workletSamples)]
+    fn worklet_samples(buffer: &Float32Array) -> bool;
+    #[wasm_bindgen(js_name = sampleMetrics)]
+    fn sample_metrics() -> Array;
 }
 
 pub struct Audio {
+    analyzer: Analyzer,
     samples: Vec<f32>,
-    transfer: Float32Array,
-    pub sample_rate: f32,
+    analyser_transfer: Float32Array,
+    worklet_transfer: Float32Array,
+    block: [f32; 1024],
+    rate: f32,
+    source_revision: u32,
+    size: FftSize,
+    pub status: &'static str,
 }
 
 impl Audio {
     pub fn new() -> Self {
-        let size = 2048;
+        let size = FftSize::Medium;
         Self {
-            samples: vec![0.0; size],
-            transfer: Float32Array::new_with_length(size as u32),
-            sample_rate: 0.0,
+            analyzer: Analyzer::new(size, 48_000.0),
+            samples: vec![0.0; size.samples()],
+            analyser_transfer: Float32Array::new_with_length(size.samples() as u32),
+            worklet_transfer: Float32Array::new_with_length(1024),
+            block: [0.0; 1024],
+            rate: 48_000.0,
+            source_revision: 0,
+            size,
+            status: "Idle",
         }
     }
 
-    pub fn samples(&mut self) -> &[f32] {
-        self.sample_rate = analyser_samples(&self.transfer);
-        if self.sample_rate > 0.0 {
-            self.transfer.copy_to(&mut self.samples);
-        } else {
-            self.samples.fill(0.0);
+    pub fn configure(&mut self, size: FftSize) {
+        if size != self.size {
+            self.size = size;
+            self.samples.resize(size.samples(), 0.0);
+            self.analyser_transfer = Float32Array::new_with_length(size.samples() as u32);
+            self.analyzer = Analyzer::new(size, self.rate);
         }
-        &self.samples
+    }
+
+    pub fn update(&mut self, dt: f32) -> &AudioFeatures {
+        let status = sample_status();
+        let rate = status.abs();
+        if rate > 0.0 && rate != self.rate {
+            self.rate = rate;
+            self.analyzer = Analyzer::new(self.size, rate);
+        }
+        let revision = source_revision();
+        if revision != self.source_revision {
+            self.source_revision = revision;
+            self.analyzer.reset();
+        }
+        if status > 0.0 {
+            self.status = "AudioWorklet";
+            for _ in 0..4 {
+                if !worklet_samples(&self.worklet_transfer) {
+                    break;
+                }
+                self.worklet_transfer.copy_to(&mut self.block);
+                self.analyzer.push(&self.block);
+            }
+        } else {
+            if status < 0.0 && analyser_samples(&self.analyser_transfer) > 0.0 {
+                self.status = "AnalyserNode";
+                self.analyser_transfer.copy_to(&mut self.samples);
+            } else {
+                self.status = "Idle";
+                self.samples.fill(0.0);
+            }
+            self.analyzer.analyze(&self.samples, dt);
+        }
+        self.analyzer.features()
+    }
+
+    pub fn report(&self) {
+        let f = self.analyzer.features();
+        dom::text(
+            "bpm",
+            &f.tempo
+                .map_or("— BPM".to_owned(), |tempo| format!("{tempo:.0} BPM")),
+        );
+        dom::text("confidence", &format!("{:.0}%", f.confidence * 100.0));
+        dom::text("audio-rms", &format!("{:.2}", f.rms));
+        dom::text("audio-peak", &format!("{:.2}", f.peak));
+        dom::text("audio-centroid", &format!("{:.0} Hz", f.centroid_hz));
+        dom::text("audio-source-status", self.status);
+        let metrics = sample_metrics();
+        let latency = metrics.get(0).as_f64().unwrap_or(0.0);
+        let dropped = metrics.get(1).as_f64().unwrap_or(0.0);
+        dom::text("audio-latency", &format!("{latency:.0} ms / {dropped:.0}"));
     }
 }
 

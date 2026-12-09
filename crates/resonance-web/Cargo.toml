@@ -17,5 +17,5 @@ js-sys = "0.3"
 web-sys = { version = "0.3", features = [
   "DataTransfer", "DragEvent", "File", "FileList", "CanvasGradient", "CanvasRenderingContext2d", "Document", "DomTokenList",
   "Element", "Event", "EventTarget", "HtmlCanvasElement", "HtmlElement",
-  "HtmlInputElement", "KeyboardEvent", "MediaQueryList", "Window",
+  "HtmlInputElement", "HtmlSelectElement", "KeyboardEvent", "MediaQueryList", "Window",
 ] }

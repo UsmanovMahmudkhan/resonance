@@ -82,6 +82,17 @@ pub fn studio() -> impl IntoView {
                         <label for="hue">"Color shift" <output id="hue-value">"0°"</output></label>
                         <input id="hue" type="range" min="0" max="360" value="0"/>
                     </section>
+                    <section class="settings signal-settings">
+                        <h3>"Audio analysis"</h3>
+                        <label for="fft-size">"FFT window"<select id="fft-size"><option>"1024"</option><option selected>"2048"</option><option>"4096"</option></select></label>
+                        <dl class="diagnostics">
+                            <div><dt>"RMS"</dt><dd id="audio-rms">"0.00"</dd></div>
+                            <div><dt>"Peak"</dt><dd id="audio-peak">"0.00"</dd></div>
+                            <div><dt>"Centroid"</dt><dd id="audio-centroid">"0 Hz"</dd></div>
+                            <div><dt>"PCM"</dt><dd id="audio-source-status">"Idle"</dd></div>
+                            <div><dt>"Latency / drops"</dt><dd id="audio-latency">"—"</dd></div>
+                        </dl>
+                    </section>
                 </div>
             </aside>
         </main>
@@ -94,6 +105,7 @@ pub fn studio() -> impl IntoView {
                 <div class="timeline"><input id="seek" type="range" min="0" max="1" step="0.01" value="0" aria-label="Playback progress" disabled />
                 <output id="clock">"00:00 / 00:00"</output></div></div>
             <div class="transport-side" id="transport-side">
+                <div class="tempo"><strong id="bpm">"— BPM"</strong><small><span id="confidence">"0%"</span>" confidence"</small></div>
                 <label class="volume" for="volume"><span aria-hidden="true">"◖))"</span><input id="volume" type="range" min="0" max="100" value="75" aria-label="Volume" /></label>
             </div>
         </footer>

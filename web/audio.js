@@ -1,6 +1,7 @@
 let graph;
 let source;
 let request = 0;
+let revision = 0;
 
 function audioGraph() {
   if (graph) return graph;
@@ -15,6 +16,7 @@ function audioGraph() {
   output.connect(context.destination);
   const recording = context.createMediaStreamDestination();
   graph = { context, analysis, output, recording };
+  void installWorklet(graph);
   return graph;
 }
 
@@ -44,6 +46,12 @@ function dispose(item) {
 function select(item) {
   const old = source;
   source = item;
+  revision++;
+  const pcm = graph?.worklet;
+  if (pcm) {
+    for (const item of pcm.queue) pcm.node.port.postMessage(item.buffer, [item.buffer]);
+    pcm.queue.length = 0;
+  }
   dispose(old);
 }
 
@@ -228,3 +236,62 @@ export function recordingStream() {
 }
 
 globalThis.addEventListener('pagehide', stop);
+async function installWorklet(active) {
+  if (!active.context.audioWorklet || !globalThis.AudioWorkletNode) return;
+  try {
+    await active.context.audioWorklet.addModule('/pcm-worklet.js');
+    const node = new AudioWorkletNode(active.context, 'resonance-pcm', {
+      numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1],
+      channelCount: 2, channelCountMode: 'clamped-max',
+    });
+    const silent = active.context.createGain();
+    silent.gain.value = 0;
+    active.analysis.connect(node);
+    node.connect(silent).connect(active.context.destination);
+    active.worklet = { node, silent, queue: [], skipped: 0, dropped: 0, latency: 0 };
+    node.port.onmessage = ({ data }) => {
+      const pcm = active.worklet;
+      if (!pcm) return;
+      if (pcm.queue.length >= 4) {
+        const old = pcm.queue.shift().buffer;
+        node.port.postMessage(old, [old]);
+        pcm.skipped++;
+      }
+      pcm.queue.push(data);
+    };
+    node.onprocessorerror = () => {
+      active.analysis.disconnect(node);
+      node.disconnect();
+      silent.disconnect();
+      node.port.close();
+      active.worklet = undefined;
+    };
+  } catch {
+    // The analyser remains connected to the input.
+  }
+}
+
+export function sourceRevision() {
+  return revision;
+}
+
+export function sampleStatus() {
+  if (!source || !playing(source)) return 0;
+  return graph.context.sampleRate * (graph.worklet ? 1 : -1);
+}
+
+export function workletSamples(output) {
+  const pcm = graph?.worklet;
+  const item = pcm?.queue.shift();
+  if (!item) return false;
+  output.set(new Float32Array(item.buffer));
+  pcm.node.port.postMessage(item.buffer, [item.buffer]);
+  pcm.dropped = item.dropped;
+  pcm.latency = Math.max(0, graph.context.currentTime - item.end / graph.context.sampleRate) * 1000;
+  return true;
+}
+
+export function sampleMetrics() {
+  const pcm = graph?.worklet;
+  return pcm ? [pcm.latency, pcm.dropped + pcm.skipped] : [0, 0];
+}
