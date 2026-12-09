@@ -63,6 +63,8 @@ pub struct Frame {
     pub spectral: [f32; 4],
     pub post: [f32; 4],
     pub scene: [f32; 4],
+    pub look: [f32; 4],
+    pub colors: [[f32; 4]; 2],
     pub spectrum: [[f32; 4]; BARS / 4],
     pub wave: [[f32; 4]; BARS / 4],
 }
@@ -146,11 +148,11 @@ mod tests {
         assert_eq!(*span as usize, std::mem::size_of::<Frame>());
         assert_eq!(std::mem::align_of::<Frame>(), 16);
         assert_eq!(
-            members[10].offset as usize,
+            members[12].offset as usize,
             std::mem::offset_of!(Frame, spectrum)
         );
         assert_eq!(
-            members[11].offset as usize,
+            members[13].offset as usize,
             std::mem::offset_of!(Frame, wave)
         );
     }

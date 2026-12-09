@@ -181,3 +181,32 @@ select { max-width: 100%; background: #20202e; border: 1px solid #383447; border
 .viewport canvas[hidden] { display: none; }
 .viewport.scene-enter canvas { animation: reveal-scene 240ms ease-out; }
 @keyframes reveal-scene { from { opacity: .24; } to { opacity: 1; } }
+.preset-settings { display: grid; gap: 6px; }
+.preset-settings h3 { margin-bottom: 4px; }
+.preset-settings select, .text-input { width: 100%; min-width: 0; }
+.text-input, .modulation-panel input[type="number"] { background: #1a1925; color: var(--text); border: 1px solid #383447; border-radius: 4px; padding: 6px; font-size: 11px; }
+.text-input::placeholder { color: #918ba1; }
+.preset-more { margin-top: 5px; }
+.preset-more > summary, .sub-panel > summary { cursor: pointer; font-size: 11px; color: var(--soft); }
+.sub-panel > summary { font: 10px var(--mono); text-transform: uppercase; letter-spacing: .10em; }
+.preset-more[open] > summary, .sub-panel[open] > summary { margin-bottom: 8px; }
+.preset-more input { margin: 6px 0 0; }
+.color-inputs { display: flex; gap: 11px; justify-content: space-between; }
+.color-inputs input { width: 31px; height: 24px; border: 0; background: transparent; padding: 0; }
+.modulation-panel input[type="number"] { width: 66px; padding: 3px 5px; }
+.modulation-panel #route-list { display: block; width: 100%; margin: 7px 0; }
+.top-scene { color: #d8d3e6; font: 11px var(--mono); }
+.band-meters { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; margin: 11px 0; }
+.band-meters div { display: grid; grid-template-columns: 1fr 30px; gap: 4px; align-items: center; }
+.band-meters label { margin: 0; white-space: nowrap; font-size: 9px; color: var(--soft); }
+.band-meters meter { width: 30px; height: 7px; }
+meter::-webkit-meter-optimum-value { background: #aa92f6; }
+.timeline { grid-template-rows: 16px auto; }
+.timeline .transport-wave { display: block; height: 16px; width: 100%; grid-column: 1 / -1; }
+@media (max-width: 700px) { .top-scene { display: none; } .timeline { grid-template-rows: 13px auto auto; } .timeline .transport-wave { height: 13px; } }
+.capture-controls { display: flex; gap: 5px; align-items: center; white-space: nowrap; }
+.capture-controls .recording { color: #ff9aa9; border-color: #704050; background: #32202b; }
+#record-clock, #record-mime { font: 9px var(--mono); color: #ff9aa9; }
+#record-clock:empty { display: none; }
+@media (max-width: 700px) { .capture-controls { gap: 4px; } .capture-controls .tool-button { padding-inline: 5px; } }
+@media (max-width: 470px) { .transport-side .volume { display: none; } }

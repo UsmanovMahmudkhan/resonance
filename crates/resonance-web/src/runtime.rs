@@ -4,41 +4,31 @@ use std::rc::Rc;
 use wasm_bindgen::{JsCast, closure::Closure};
 use web_sys::{Event, KeyboardEvent, PointerEvent};
 
+use resonance_core::EngineState;
 use resonance_dsp::analyzer::FftSize;
 
+use resonance_presets::modulation::Signals;
 use resonance_renderer::Frame;
 use resonance_scenes::SceneId;
 
-use crate::{audio, dom, viewport::Viewport};
+use crate::{
+    audio, capture,
+    creative::{self, Creative},
+    dom,
+    monitor::Monitor,
+    quality::StudioQuality,
+    viewport::Viewport,
+};
 
 pub fn start() {
     let viewport = Viewport::new();
     let stage = dom::element("viewport");
-    let controls = Rc::new([0.65_f32, 0.5, 0.0, 0.35, 0.25, 0.4].map(Cell::new));
-    for (index, (id, scale, suffix)) in [
-        ("intensity", 0.01, "%"),
-        ("motion", 0.01, "%"),
-        ("hue", 1.0, "°"),
-        ("bloom", 0.01, "%"),
-        ("trails", 0.01, "%"),
-        ("exposure", 0.01, "%"),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let controls = controls.clone();
-        let slider = dom::input(id);
-        dom::listen::<Event>(&slider.clone(), "input", move |_| {
-            let value = slider.value_as_number() as f32;
-            if value.is_finite() {
-                controls[index].set(value * scale);
-                dom::text(&format!("{id}-value"), &format!("{value:.0}{suffix}"));
-            }
-        });
-    }
     let scene = bind_scenes();
+    creative::add_matrix_options();
+    let creative = Creative::bind(scene.clone());
     let pointer = bind_pointer();
     audio::bind();
+    capture::bind();
     panel("library");
     panel("inspector");
     refresh_panels();
@@ -46,25 +36,30 @@ pub fn start() {
     dom::click("cinema", cinema);
     dom::click("fullscreen", fullscreen);
     let scene_key = scene.clone();
+    let creative_key = creative.clone();
     dom::listen::<KeyboardEvent>(&dom::document(), "keydown", move |event| {
         if event.ctrl_key() || event.alt_key() || event.meta_key() {
             return;
         }
-        if let Some(target) = event
-            .target()
-            .and_then(|target| target.dyn_into::<web_sys::Element>().ok())
-            && target
-                .closest("input,select,textarea,button,[contenteditable]")
+        let key = event.key();
+        if key != "Escape"
+            && let Some(target) = event
+                .target()
+                .and_then(|target| target.dyn_into::<web_sys::Element>().ok())
+            && (target
+                .closest("input,select,textarea,[contenteditable]")
                 .ok()
                 .flatten()
                 .is_some()
+                || (key == " " && target.closest("button,summary,a").ok().flatten().is_some()))
         {
             return;
         }
-        match event.key().as_str() {
+        match key.as_str() {
             "f" | "F" => fullscreen(),
             "h" | "H" => cinema(),
             " " => audio::toggle_transport(),
+            "r" | "R" => creative_key.borrow_mut().randomize(),
             "ArrowLeft" => select_scene(&scene_key, (scene_key.get() as usize + 7) % 8),
             "ArrowRight" => select_scene(&scene_key, (scene_key.get() as usize + 1) % 8),
             "Escape" => {
@@ -78,6 +73,7 @@ pub fn start() {
         }
         event.prevent_default();
     });
+    let monitor = Monitor::new();
     let mut previous = None::<f64>;
     let mut last_report = 0.0;
     let mut last_audio = 0.0;
@@ -85,58 +81,137 @@ pub fn start() {
     let mut elapsed = 0.0_f32;
     let mut frames = 0_u32;
     let mut resolution = (0, 0);
-    let reduced = dom::window()
-        .match_media("(prefers-reduced-motion: reduce)")
-        .ok()
-        .flatten();
     let mut frame = Frame::new();
+    let mut quality = StudioQuality::new();
+    let dpr = dom::window();
+    let performance = dpr.performance();
+    let document = dom::document();
+    let fft = dom::select("fft-size");
+    let mut recording = false;
+    let mut playback = 0.0;
+    let mut cpu_ms = 0.0;
+    let mut raw_frame_ms = 0.0;
     animate(move |timestamp| {
-        let dt = previous
+        let raw_dt = previous
             .replace(timestamp)
-            .map_or(0.0, |last| (timestamp - last).clamp(0.0, 64.0));
-        if dom::document().hidden() {
+            .map_or(0.0, |last| timestamp - last);
+        if document.hidden() {
+            quality.suspend();
+            frames = 0;
+            last_report = timestamp;
             return;
+        }
+        let dt = raw_dt.clamp(0.0, 60.0);
+        if raw_dt > 1000.0 {
+            quality.suspend();
+            frames = 0;
+            last_report = timestamp;
         }
         elapsed += dt as f32 * 0.001;
         frames += 1;
-        let scale = dom::window().device_pixel_ratio().clamp(1.0, 2.0);
-        let w = (stage.client_width() as f64 * scale).max(1.0) as u32;
-        let h = (stage.client_height() as f64 * scale).max(1.0) as u32;
-        let motion = if reduced.as_ref().is_some_and(|query| query.matches()) {
-            0.0
-        } else {
-            controls[1].get()
-        };
-        if timestamp - last_audio >= 200.0 {
-            audio.configure(match dom::select("fft-size").value().as_str() {
-                "1024" => FftSize::Small,
-                "4096" => FftSize::Large,
+        let start = performance.as_ref().map_or(0.0, |clock| clock.now());
+        let limits = quality.sample(raw_dt, recording);
+        let (w, h) = limits.resolution(
+            stage.client_width(),
+            stage.client_height(),
+            dpr.device_pixel_ratio(),
+        );
+        let report_signal = timestamp - last_audio >= 150.0;
+        if report_signal {
+            audio.configure(match fft.selected_index() {
+                0 => FftSize::Small,
+                2 => FftSize::Large,
                 _ => FftSize::Medium,
             });
-            audio::refresh();
+            let (audio_state, position) = audio::refresh();
+            playback = position;
             audio.report();
+            recording = capture::refresh();
+            let lifecycle = if recording {
+                EngineState::Recording
+            } else {
+                viewport.borrow().lifecycle().unwrap_or(audio_state)
+            };
+            let _ = stage.set_attribute("data-engine", lifecycle.label());
             last_audio = timestamp;
         }
         let features = audio.update(dt as f32 * 0.001);
-        frame.clock = [elapsed, dt as f32 * 0.001, 0.0, 0.0];
-        frame.view = [w as f32, h as f32, 48.0, scene.get() as u8 as f32];
-        frame.pointer = pointer.get();
-        frame.scene[0] = dom::select("scene-form")
-            .value()
-            .parse::<f32>()
-            .unwrap_or(0.0);
-        frame.scene[1] = dom::input("scene-count").value_as_number() as f32;
-        frame.post = [controls[3].get(), controls[4].get(), controls[5].get(), 0.0];
-        frame.scene[2] = (dom::input("scene-extra").value_as_number() / 100.0) as f32;
-        frame.scene[3] = 3.0;
-        frame.settings = [
-            controls[0].get(),
-            motion,
-            controls[2].get() / 360.0,
-            0.31459,
+        if report_signal {
+            monitor.update(features);
+        }
+        let p = pointer.get();
+        let (controls, seed) = creative.borrow_mut().modulate(Signals {
+            audio: features,
+            pointer: [p[0], p[1]],
+            time: elapsed,
+            dt: dt as f32 * 0.001,
+        });
+        let motion = if monitor.reduced() {
+            if scene.get() == SceneId::Fluidity {
+                controls.motion.min(0.10)
+            } else {
+                0.0
+            }
+        } else {
+            controls.motion
+        };
+        frame.clock = [elapsed, dt as f32 * 0.001, playback, 0.0];
+        frame.view = [
+            w as f32,
+            h as f32,
+            limits.ray_steps as f32,
+            scene.get() as u8 as f32,
         ];
-        frame.set_audio(features);
+        frame.pointer = p;
+        frame.look = [controls.pan[0], controls.pan[1], 0.0, 0.0];
+        let count = controls.detail.min(match scene.get() {
+            SceneId::Singularity => limits.particles,
+            SceneId::Spectrum => 512,
+            SceneId::Fluidity => limits.fluid,
+            SceneId::Horizon => limits.terrain,
+            SceneId::Infinity | SceneId::Morphosis => limits.ray_steps,
+            SceneId::Synapse => limits.nodes,
+            SceneId::Aurora => limits.ribbons,
+        });
+        frame.scene = [
+            u8::from(controls.mode) as f32,
+            count as f32,
+            controls.amount,
+            limits.bloom_divisor as f32,
+        ];
+        frame.post = [
+            controls.bloom.min(limits.bloom),
+            controls.trails.min(limits.trails),
+            controls.exposure,
+            0.0,
+        ];
+        frame.settings = [
+            controls.intensity,
+            motion,
+            controls.hue,
+            seed as f32 / 16_777_215.0,
+        ];
+        let color = |[r, g, b]: [u8; 3]| {
+            [
+                r as f32 / 255.0,
+                g as f32 / 255.0,
+                b as f32 / 255.0,
+                f32::from(controls.gradient.enabled),
+            ]
+        };
+        frame.colors = [color(controls.gradient.start), color(controls.gradient.end)];
+        Creative::set_audio_sensitivity(&mut frame, features, controls.sensitivity);
+        if monitor.low_flash() {
+            frame.post[3] = 1.0;
+            frame.post[0] = frame.post[0].min(0.40);
+            frame.post[2] = frame.post[2].min(0.55);
+            frame.levels[2] *= 0.20;
+        }
         let (w, h) = Viewport::draw(&viewport, &frame, w, h);
+        if let Some(clock) = &performance {
+            cpu_ms += clock.now() - start;
+        }
+        raw_frame_ms += dt;
         if (w, h) != resolution {
             resolution = (w, h);
             dom::text("resolution", &format!("{w} × {h}"));
@@ -147,8 +222,13 @@ pub fn start() {
                 "fps",
                 &format!("{:.0} FPS", f64::from(frames) * 1000.0 / interval),
             );
+            let sample_size = f64::from(frames.max(1));
+            quality.report(raw_frame_ms / sample_size, cpu_ms / sample_size, count);
+            let _ = stage.set_attribute("data-frame-ms", &(raw_frame_ms / sample_size).to_string());
             last_report = timestamp;
             frames = 0;
+            raw_frame_ms = 0.0;
+            cpu_ms = 0.0;
         }
     });
 }
@@ -159,26 +239,32 @@ fn bind_scenes() -> Rc<Cell<SceneId>> {
         let scene = scene.clone();
         let selector = format!("[data-scene='{index}']");
         if let Ok(Some(button)) = dom::document().query_selector(&selector) {
-            dom::listen::<Event>(&button, "click", move |_| select_scene(&scene, index));
+            dom::listen::<Event>(&button, "click", move |_| {
+                select_scene(&scene, index);
+                if mobile() {
+                    let _ = dom::element("studio")
+                        .class_list()
+                        .remove_1("mobile-library");
+                    refresh_panels();
+                    if let Ok(toggle) =
+                        dom::element("toggle-library").dyn_into::<web_sys::HtmlElement>()
+                    {
+                        let _ = toggle.focus();
+                    }
+                }
+            });
         }
     }
-    let slider = dom::input("scene-count");
-    dom::listen::<Event>(&slider.clone(), "input", move |_| {
-        dom::text("scene-count-value", &slider.value());
-    });
-    let extra = dom::input("scene-extra");
-    dom::listen::<Event>(&extra.clone(), "input", move |_| {
-        dom::text("scene-extra-value", &format!("{}%", extra.value()));
-    });
     scene
 }
 
-fn select_scene(scene: &Cell<SceneId>, index: usize) {
+pub(crate) fn select_scene(scene: &Cell<SceneId>, index: usize) {
     let selected = SceneId::ALL[index];
     if scene.replace(selected) == selected {
         return;
     }
     dom::text("scene-name", selected.name());
+    dom::text("top-scene", selected.name());
     dom::text("scene-detail", selected.description());
     for (i, _) in SceneId::ALL.iter().enumerate() {
         let selector = format!("[data-scene='{i}']");

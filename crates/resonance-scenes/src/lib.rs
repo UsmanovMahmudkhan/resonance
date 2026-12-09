@@ -1,7 +1,8 @@
 pub mod network;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[repr(u8)]
+#[serde(rename_all = "snake_case")]
 pub enum SceneId {
     #[default]
     Singularity,

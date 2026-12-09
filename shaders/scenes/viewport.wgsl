@@ -39,7 +39,7 @@ fn ink_preview(p: vec2f) -> vec3f {
 
 @fragment fn viewport(input: Quad) -> @location(0) vec4f {
     let aspect = frame.view.x / max(frame.view.y, 1.0);
-    let p = (input.uv * 2.0 - 1.0) * vec2f(aspect, 1.0);
+    let p = (input.uv * 2.0 - 1.0) * vec2f(aspect, 1.0) - frame.look.xy * 0.35;
     let seed = frame.settings.w;
     let stars = star_layer(p + seed, 19.0) * 0.38 + star_layer(p - 2.3 - seed, 47.0) * 0.22;
     let base = vec3f(0.009, 0.007, 0.019);

@@ -133,7 +133,11 @@ impl Terrain {
         let orbit = data.pointer[3];
         let view = Mat4::look_at_rh(
             Vec3::new(orbit.sin() * 2.5, 4.78 + data.scene[2] * 3.5, 0.25),
-            Vec3::new(orbit.sin() * 5.6, 0.55, -18.0),
+            Vec3::new(
+                orbit.sin() * 5.6 - data.look[0] * 11.0,
+                0.55 + data.look[1] * 9.0,
+                -18.0,
+            ),
             Vec3::Y,
         );
         let projection = if data.scene[0] < 0.5 {

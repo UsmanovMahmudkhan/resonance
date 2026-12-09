@@ -34,6 +34,8 @@ pub struct Analyzer {
     window_power: f32,
     previous: Vec<f32>,
     power: Vec<f32>,
+    bands: [Vec<(usize, f32)>; 7],
+    logarithmic_bins: [f32; BARS],
     ring: PcmWindow,
     pcm: Vec<f32>,
     result: AudioFeatures,
@@ -44,6 +46,29 @@ pub struct Analyzer {
 impl Analyzer {
     pub fn new(size: FftSize, sample_rate: f32) -> Self {
         let n = size.samples();
+        let sample_rate = if sample_rate.is_finite() {
+            sample_rate.clamp(8_000.0, 192_000.0)
+        } else {
+            48_000.0
+        };
+        let bin_width = sample_rate / n as f32;
+        let nyquist = sample_rate * 0.5;
+        let bands = std::array::from_fn(|band| {
+            (1..=n / 2)
+                .filter_map(|bin| {
+                    let hz = bin as f32 * bin_width;
+                    let left = hz - bin_width * 0.5;
+                    let right = (hz + bin_width * 0.5).min(nyquist);
+                    let overlap = right.min(BAND_EDGES[band + 1]) - left.max(BAND_EDGES[band]);
+                    (overlap > 0.0).then(|| (bin, overlap / (right - left)))
+                })
+                .collect()
+        });
+        let logarithmic_bins = std::array::from_fn(|i| {
+            let progress = i as f32 / (BARS - 1) as f32;
+            let hz = 20.0 * (nyquist.min(20_000.0) / 20.0).powf(progress);
+            (hz / bin_width).min((n / 2) as f32)
+        });
         let window: Vec<f32> = (0..n)
             .map(|i| 0.5 - 0.5 * (TAU * i as f32 / n as f32).cos())
             .collect();
@@ -58,11 +83,13 @@ impl Analyzer {
             window_power,
             previous: vec![0.0; n / 2 + 1],
             power: vec![0.0; n / 2 + 1],
+            bands,
+            logarithmic_bins,
             ring: PcmWindow::new(n),
             pcm: vec![0.0; n],
             result: AudioFeatures::default(),
             tracker: BeatTracker::new(0.23),
-            sample_rate: sample_rate.clamp(8_000.0, 192_000.0),
+            sample_rate,
         }
     }
 
@@ -127,8 +154,7 @@ impl Analyzer {
         let mut center = 0.0;
         let mut log_sum = 0.0;
         let mut flux = 0.0;
-        let mut summed_bands = [0.0_f32; 7];
-        let nyquist = self.sample_rate * 0.5;
+
         let last_bin = self.power.len() - 1;
         for (bin, energy) in self.power.iter_mut().enumerate() {
             if bin == 0 {
@@ -147,15 +173,13 @@ impl Analyzer {
             let delta = (amplitude - self.previous[bin]).max(0.0);
             flux += delta * delta;
             self.previous[bin] = amplitude;
-            let left = hz - bin_width * 0.5;
-            let right = (hz + bin_width * 0.5).min(nyquist);
-            let bin_span = right - left;
-            for (index, energy_sum) in summed_bands.iter_mut().enumerate() {
-                let overlap =
-                    (right.min(BAND_EDGES[index + 1]) - left.max(BAND_EDGES[index])).max(0.0);
-                *energy_sum += *energy * overlap / bin_span;
-            }
         }
+        let summed_bands = self.bands.each_ref().map(|weights| {
+            weights
+                .iter()
+                .map(|&(bin, weight)| self.power[bin] * weight)
+                .sum::<f32>()
+        });
         let flux = flux.sqrt();
         self.result.flux = flux;
         self.result.centroid_hz = 0.0;
@@ -187,9 +211,7 @@ impl Analyzer {
         }
 
         for i in 0..BARS {
-            let progress = i as f32 / (BARS - 1) as f32;
-            let hz = 20.0 * (nyquist.min(20_000.0) / 20.0).powf(progress);
-            let bin = (hz / bin_width).min(last_bin as f32);
+            let bin = self.logarithmic_bins[i];
             let lo = bin.floor() as usize;
             let hi = (lo + 1).min(last_bin);
             let energy = lerp(self.power[lo], self.power[hi], bin.fract());

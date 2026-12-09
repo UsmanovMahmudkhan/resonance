@@ -14,7 +14,7 @@ struct NetworkDraw {
     let uv = quad[vertex];
     let aspect = frame.view.x / frame.view.y;
     let scale = vec2f(min(1.0,1.0/aspect),min(1.0,aspect)) * 1.15;
-    let center = vec2f(0.0,0.12);
+    let center = vec2f(0.0,0.12) + frame.look.xy * vec2f(0.32,-0.32);
     let activation = max(0.0, 1.0 - abs(length(source_pt.xy) - frame.levels.w * 1.2) * 4.0)
         * frame.levels.z * (1.0 - frame.post.w) * frame.settings.x;
     if source_pt.z > 0.5 {

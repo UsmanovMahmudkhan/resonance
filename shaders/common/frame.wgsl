@@ -9,6 +9,8 @@ struct Frame {
     spectral: vec4f,
     post: vec4f,
     scene: vec4f,
+    look: vec4f,
+    colors: array<vec4f, 2>,
     spectrum: array<vec4f, 32>,
     wave: array<vec4f, 32>,
 }
@@ -30,6 +32,10 @@ fn turn(p: vec2f, angle: f32) -> vec2f {
 }
 
 fn palette(t: f32) -> vec3f {
+    if frame.colors[0].w > 0.5 {
+        let grad = mix(frame.colors[0].rgb, frame.colors[1].rgb, 0.5 + 0.5 * sin(TAU * t));
+        return pow(grad,vec3f(2.2)) * 1.32;
+    }
     return 0.54 + 0.46 * cos(TAU * (vec3f(0.37, 0.16, 0.07) + t));
 }
 
