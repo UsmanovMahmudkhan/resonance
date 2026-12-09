@@ -35,12 +35,13 @@ test('procedural audio starts only after a gesture and pauses and resumes', asyn
 
 test('a local WAV plays and a corrupt file reports a decoding error', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Start Experience' }).click();
-  await expect(page.locator('#track-name')).toHaveText('Afterimage');
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Open audio', exact: true }).click();
+  await (await chooser).setFiles({ name: 'Local tone.wav', mimeType: 'audio/wav', buffer: wave() });
   const input = page.locator('#audio-file');
-  await input.setInputFiles({ name: 'Local tone.wav', mimeType: 'audio/wav', buffer: wave() });
   await expect(page.locator('#track-name')).toHaveText('Local tone.wav');
   await expect(page.locator('#clock')).toHaveText(/\/ 00:03/);
+  await expect(page.locator('#viewport-signal')).toHaveText('AUDIO ACTIVE');
   await input.setInputFiles({ name: 'broken.wav', mimeType: 'audio/wav', buffer: Buffer.from('invalid') });
   await expect(page.locator('#message')).toContainText(/decode|supported/i);
 });
@@ -92,4 +93,37 @@ test('a permission-granted microphone feeds PCM and releases its tracks', async 
     await expect(page.locator('#track-name')).toHaveText('Silent preview');
     expect(await page.evaluate(() => globalThis.testMicTracks.map(track => track.readyState))).toEqual(['ended']);
   } finally { await browser.close(); }
+});
+
+test('synth voices feed the analyser and share the playback controls', async ({ page }) => {
+  await page.goto('/?renderer=canvas');
+  const voice = page.getByRole('combobox', { name: 'Synth voice' });
+  const playSynth = page.getByRole('button', { name: 'Play synth' });
+  for (const [value, label] of [
+    ['ensemble', 'Synth ensemble'], ['sub', 'Sub bass'],
+    ['glass', 'Glass bells'], ['reed', 'Pulse reed'],
+  ]) {
+    await voice.selectOption(value);
+    await playSynth.click();
+    await expect(page.locator('#track-name')).toHaveText(label);
+    await expect(page.locator('#viewport-signal')).toHaveText('AUDIO ACTIVE');
+    await expect(page.locator('#audio-peak')).not.toHaveText('0.00');
+  }
+  await expect(page.locator('#clock')).toHaveText(/\/ 00:08/);
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  await expect(page.locator('#viewport-signal')).toHaveText('PAUSED');
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(page.locator('#viewport-signal')).toHaveText('AUDIO ACTIVE');
+});
+
+test('beat cycling can advance and then hold a selected scene', async ({ page }) => {
+  await page.goto('/?renderer=canvas');
+  const cycle = page.getByRole('combobox', { name: 'Advance scenes' });
+  await cycle.selectOption('8');
+  await page.getByRole('button', { name: 'Start Experience' }).click();
+  await expect(page.locator('#scene-name')).toHaveText('Spectrum', { timeout: 15_000 });
+  await cycle.selectOption('0');
+  await page.getByRole('button', { name: /Fractal Bloom/ }).click();
+  await expect(page.locator('#scene-name')).toHaveText('Fractal Bloom');
+  await expect(cycle).toHaveValue('0');
 });

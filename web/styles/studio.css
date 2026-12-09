@@ -215,3 +215,11 @@ meter::-webkit-meter-optimum-value { background: #aa92f6; }
   .settings .mobile-volume { display: flex; align-items: center; }
   .mobile-volume input[type="range"] { width: 55%; margin: 0; }
 }
+
+.synth-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.synth-controls select { flex: 1 1 100px; min-width: 0; }
+@media (max-width: 420px) { .action-row { flex-wrap: wrap; padding-right: 13px; } }
+.fractal::before { transform: rotate(45deg); }
+.fractal::after { inset: 11px; transform: rotate(45deg); }
+.scene-cycle { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 5px; margin: 10px 4px 0; color: var(--soft); font-size: 11px; }
+.scene-cycle select { max-width: 112px; }

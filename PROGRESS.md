@@ -11,3 +11,12 @@
 The owner chose to keep GitHub private. The development preview contains
 procedural audio and works with no account or backend. Hosting access,
 cross-browser test results and release checks remain open.
+
+## Audio and scene expansion
+
+- Three original synth voices and an ensemble use the studio audio graph.
+- Open audio is available directly from the viewport before playback starts.
+- Fractal Bloom adds two audio-reactive fractal forms and three built-in
+  presets. Canvas 2D draws the fractal with sampled points. The WebGPU
+  renderer adds warped feedback trails when Low flash is off.
+- Optional scene cycling advances every eight or sixteen detected onsets.

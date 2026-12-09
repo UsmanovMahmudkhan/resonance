@@ -268,9 +268,60 @@ impl Preview {
                     ctx.stroke();
                 }
             }
+            8 => self.fractal(frame, size, t, center),
             _ => {}
         }
         ctx.set_global_alpha(1.0);
+    }
+
+    fn fractal(&self, frame: &resonance_renderer::Frame, size: f64, time: f64, center: (f64, f64)) {
+        let ctx = &self.context;
+        let folded = frame.scene[0] > 0.5;
+        let energy = f64::from((frame.low[1] + frame.high[0] * 0.4).clamp(0.0, 1.0));
+        let zoom = size * 0.46 * (1.0 + energy * 0.09) / (1.48 - 0.80 * f64::from(frame.scene[2]));
+        let (base_x, base_y) = if folded {
+            (-0.49, -0.53)
+        } else {
+            (-0.745, 0.114)
+        };
+        let drift = 0.043 + energy * 0.017;
+        let c_x = base_x
+            + (time * 0.35).sin() * drift
+            + f64::from((frame.pointer[0] - 0.5) * frame.pointer[2]) * 0.13;
+        let c_y = base_y
+            + (time * 0.28).cos() * drift
+            + f64::from((frame.pointer[1] - 0.5) * frame.pointer[2]) * 0.13;
+        let (sin, cos) = (time * 0.075).sin_cos();
+        let mut rng = resonance_scenes::Seed::new((frame.settings[3] * 16_777_215.0) as u32);
+        let (mut x, mut y) = (0.0_f64, 0.0_f64);
+        let detail = frame.scene[1] as usize;
+        let side = (size * 0.002).max(1.0);
+        let center = (
+            center.0 + f64::from(frame.look[0]) * size * 0.175,
+            size * 0.07 + center.1 + f64::from(frame.look[1]) * size * 0.175,
+        );
+        ctx.set_global_alpha(0.17 + f64::from(frame.settings[0]) * 0.27 + energy * 0.12);
+        for band in 0..4 {
+            let hue = 191.0 + f64::from(frame.settings[2]) * 360.0 + f64::from(band) * 24.0;
+            ctx.set_fill_style_str(&format!("hsl({hue},86%,68%)"));
+            for _ in 0..detail * 55 {
+                let dx = x - c_x;
+                let dy = y - c_y;
+                let radius = dx.hypot(dy);
+                let sign = if rng.unit() < 0.5 { -1.0 } else { 1.0 };
+                x = ((radius + dx) * 0.5).sqrt() * sign;
+                y = ((radius - dx) * 0.5).sqrt() * dy.signum() * sign;
+                if folded && rng.unit() < 0.5 {
+                    x = -x;
+                }
+                ctx.fill_rect(
+                    center.0 + (x * cos + y * sin) * zoom,
+                    center.1 + (-x * sin + y * cos) * zoom,
+                    side,
+                    side,
+                );
+            }
+        }
     }
 
     pub fn render(&self, time: f32, intensity: f32, movement: f32, hue: f32) {

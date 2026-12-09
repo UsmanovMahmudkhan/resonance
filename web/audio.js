@@ -112,7 +112,7 @@ export async function loadFile(file) {
   }
 }
 
-function playDemo(item) {
+function startBuffer(item) {
   const node = graph.context.createBufferSource();
   node.buffer = item.buffer;
   node.loop = true;
@@ -122,17 +122,17 @@ function playDemo(item) {
   item.voice = node;
 }
 
-export async function prepareDemo() {
+export async function prepareLoop() {
   const ticket = beginRequest();
   return [ticket, await activate()];
 }
 
-export async function demo(ticket, pcm) {
+export async function playLoop(ticket, name, kind, pcm) {
   if (ticket !== request) return false;
   const buffer = graph.context.createBuffer(1, pcm.length, graph.context.sampleRate);
   buffer.copyToChannel(pcm, 0);
-  const item = { kind: 'demo', name: 'Afterimage', buffer, offset: 0 };
-  playDemo(item);
+  const item = { kind, name, buffer, offset: 0 };
+  startBuffer(item);
   select(item);
 }
 
@@ -185,14 +185,14 @@ export function stop() {
 
 function position(item) {
   if (item.kind === 'file') return item.media.currentTime;
-  if (item.kind === 'demo') {
+  if (item.buffer) {
     const elapsed = item.voice ? graph.context.currentTime - item.started : 0;
     return (elapsed + item.offset) % item.buffer.duration;
   }
   return 0;
 }
 
-function pauseDemo(item) {
+function pauseBuffer(item) {
   item.offset = position(item);
   item.voice.stop();
   item.voice.disconnect();
@@ -208,11 +208,11 @@ export async function toggle() {
       await activate();
       if (source === item) await item.media.play();
     }
-  } else if (item.kind === 'demo') {
-    if (item.voice) pauseDemo(item);
+  } else if (item.buffer) {
+    if (item.voice) pauseBuffer(item);
     else {
       await activate();
-      if (source === item && !item.voice) playDemo(item);
+      if (source === item && !item.voice) startBuffer(item);
     }
   } else {
     stop();
@@ -224,11 +224,11 @@ export function seek(seconds) {
   if (!item || !Number.isFinite(seconds)) return;
   if (item.kind === 'file' && Number.isFinite(item.media.duration)) {
     item.media.currentTime = Math.max(0, Math.min(item.media.duration, seconds));
-  } else if (item.kind === 'demo') {
+  } else if (item.buffer) {
     const playing = Boolean(item.voice);
-    if (playing) pauseDemo(item);
+    if (playing) pauseBuffer(item);
     item.offset = Math.max(0, Math.min(item.buffer.duration - 0.001, seconds));
-    if (playing) playDemo(item);
+    if (playing) startBuffer(item);
   }
 }
 
@@ -240,7 +240,7 @@ export function volume(level) {
 
 function playing(item) {
   if (item.kind === 'file') return !item.media.paused && !item.media.ended;
-  return item.kind !== 'demo' || Boolean(item.voice);
+  return !item.buffer || Boolean(item.voice);
 }
 
 export function state() {
