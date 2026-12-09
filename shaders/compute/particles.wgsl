@@ -27,7 +27,7 @@ fn curl(p: vec3f, t: f32) -> vec3f {
     let repel = dir * max(0.0, 0.11 - len) * 7.0;
     let transients = (frame.levels.z * 0.55 + frame.low.x * 0.38) * (1.0 - frame.post.w * 0.8);
     let wave = sin(len * 8.5 - frame.clock.x * 3.4) * transients * frame.settings.x;
-    let flow = curl(p * 2.0 + data.position.w, frame.clock.x) * (0.08 + frame.low.w * 0.18);
+    let flow = curl(p * 2.0 + data.position.w, frame.clock.x) * (0.03 + frame.scene.z * 0.2 + frame.low.w * 0.18);
     let dv = gravity + spring + repel + dir * wave + flow;
     let velocity = (data.velocity.xyz + dv * dt) * exp(-dt * 0.047);
     var updated = p + velocity * dt;

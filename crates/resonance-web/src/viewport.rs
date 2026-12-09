@@ -88,6 +88,8 @@ impl Viewport {
                 preview.spectrum(frame);
             } else if frame.view[3] == 2.0 {
                 preview.fluidity(frame);
+            } else if frame.view[3] >= 3.0 {
+                preview.advanced(frame);
             } else {
                 preview.render(
                     frame.clock[0],

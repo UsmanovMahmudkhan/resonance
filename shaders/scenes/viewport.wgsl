@@ -47,6 +47,11 @@ fn ink_preview(p: vec2f) -> vec3f {
     switch u32(frame.view.w) {
         case 1u: { art = spectrum(p); }
         case 2u: { art = ink_preview(p); }
+        case 3u: { art = palette(0.22 + frame.settings.z) * exp(-abs(p.y + 0.13) * 7.0) * 0.26; }
+        case 4u: { art = tunnel(p); }
+        case 5u: { art = violet(0.8) * exp(-dot(p,p) * 2.1) * 0.14; }
+        case 6u: { art = sculpture(p); }
+        case 7u: { art = aurora(p); }
         default: { art = orbit_field(p); }
     }
     return vec4f(base + stars + art, 1.0);

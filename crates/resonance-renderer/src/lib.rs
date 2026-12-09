@@ -9,6 +9,8 @@ pub const FRAME_SHADER: &str = concat!(
     "\n",
     include_str!("../../../shaders/scenes/spectrum.wgsl"),
     "\n",
+    include_str!("../../../shaders/scenes/advanced.wgsl"),
+    "\n",
     include_str!("../../../shaders/scenes/viewport.wgsl")
 );
 
@@ -34,6 +36,18 @@ pub const FLUID_DISPLAY_SHADER: &str = concat!(
     include_str!("../../../shaders/common/frame.wgsl"),
     "\n",
     include_str!("../../../shaders/scenes/fluid-display.wgsl")
+);
+
+pub const TERRAIN_SHADER: &str = concat!(
+    include_str!("../../../shaders/common/frame.wgsl"),
+    "\n",
+    include_str!("../../../shaders/scenes/terrain.wgsl")
+);
+
+pub const NETWORK_SHADER: &str = concat!(
+    include_str!("../../../shaders/common/frame.wgsl"),
+    "\n",
+    include_str!("../../../shaders/scenes/network.wgsl")
 );
 
 #[repr(C, align(16))]
@@ -110,6 +124,12 @@ mod tests {
     fn fluid_shaders_validate() {
         validate(FLUID_SHADER);
         validate(FLUID_DISPLAY_SHADER);
+    }
+
+    #[test]
+    fn advanced_geometry_validates() {
+        validate(NETWORK_SHADER);
+        validate(TERRAIN_SHADER);
     }
 
     #[test]

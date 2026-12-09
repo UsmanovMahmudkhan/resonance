@@ -179,3 +179,5 @@ select { max-width: 100%; background: #20202e; border: 1px solid #383447; border
 .tempo small { color: var(--soft); font-size: 8px; }
 @media (max-width: 570px) { .tempo { display: none; } }
 .viewport canvas[hidden] { display: none; }
+.viewport.scene-enter canvas { animation: reveal-scene 240ms ease-out; }
+@keyframes reveal-scene { from { opacity: .24; } to { opacity: 1; } }

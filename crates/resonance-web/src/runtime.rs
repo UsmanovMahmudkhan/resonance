@@ -65,8 +65,8 @@ pub fn start() {
             "f" | "F" => fullscreen(),
             "h" | "H" => cinema(),
             " " => audio::toggle_transport(),
-            "ArrowLeft" => select_scene(&scene_key, (scene_key.get() as usize + 2) % 3),
-            "ArrowRight" => select_scene(&scene_key, (scene_key.get() as usize + 1) % 3),
+            "ArrowLeft" => select_scene(&scene_key, (scene_key.get() as usize + 7) % 8),
+            "ArrowRight" => select_scene(&scene_key, (scene_key.get() as usize + 1) % 8),
             "Escape" => {
                 let classes = dom::element("studio").class_list();
                 for class in ["mobile-inspector", "mobile-library", "cinema"] {
@@ -127,7 +127,7 @@ pub fn start() {
             .unwrap_or(0.0);
         frame.scene[1] = dom::input("scene-count").value_as_number() as f32;
         frame.post = [controls[3].get(), controls[4].get(), controls[5].get(), 0.0];
-        frame.scene[2] = 0.32;
+        frame.scene[2] = (dom::input("scene-extra").value_as_number() / 100.0) as f32;
         frame.scene[3] = 3.0;
         frame.settings = [
             controls[0].get(),
@@ -155,7 +155,7 @@ pub fn start() {
 
 fn bind_scenes() -> Rc<Cell<SceneId>> {
     let scene = Rc::new(Cell::new(SceneId::default()));
-    for index in 0..3 {
+    for index in 0..SceneId::ALL.len() {
         let scene = scene.clone();
         let selector = format!("[data-scene='{index}']");
         if let Ok(Some(button)) = dom::document().query_selector(&selector) {
@@ -165,6 +165,10 @@ fn bind_scenes() -> Rc<Cell<SceneId>> {
     let slider = dom::input("scene-count");
     dom::listen::<Event>(&slider.clone(), "input", move |_| {
         dom::text("scene-count-value", &slider.value());
+    });
+    let extra = dom::input("scene-extra");
+    dom::listen::<Event>(&extra.clone(), "input", move |_| {
+        dom::text("scene-extra-value", &format!("{}%", extra.value()));
     });
     scene
 }
@@ -184,44 +188,25 @@ fn select_scene(scene: &Cell<SceneId>, index: usize) {
     }
     let form = dom::select("scene-form");
     let count = dom::input("scene-count");
-    let (label, first, second, count_label, min, max, step, value) =
-        if selected == SceneId::Spectrum {
-            (
-                "Layout", "Circular", "Linear", "Bars", "128", "512", "1", "192",
-            )
-        } else if selected == SceneId::Fluidity {
-            (
-                "Brush",
-                "Fine",
-                "Wide",
-                "Simulation grid",
-                "64",
-                "256",
-                "16",
-                "128",
-            )
-        } else {
-            (
-                "Distribution",
-                "Orbital",
-                "Spherical",
-                "Particles",
-                "1000",
-                "32000",
-                "1000",
-                "10000",
-            )
-        };
-    dom::text("form-label", label);
-    dom::text("form-first", first);
-    dom::text("form-second", second);
-    dom::text("count-label", count_label);
+    let schema = selected.controls();
+    dom::text("form-label", schema.title);
+    dom::text("form-first", schema.variants[0]);
+    dom::text("form-second", schema.variants[1]);
+    dom::text("count-label", schema.detail);
+    dom::text("extra-label", schema.parameter);
     form.set_value("0");
-    count.set_min(min);
-    count.set_max(max);
-    count.set_step(step);
-    count.set_value(value);
-    dom::text("scene-count-value", value);
+    count.set_min(&schema.range[0].to_string());
+    count.set_max(&schema.range[1].to_string());
+    count.set_step(&schema.range[2].to_string());
+    count.set_value_as_number(f64::from(schema.default_count));
+    dom::text("scene-count-value", &schema.default_count.to_string());
+    let extra = (schema.default_parameter * 100.0).round();
+    dom::input("scene-extra").set_value_as_number(f64::from(extra));
+    dom::text("scene-extra-value", &format!("{extra:.0}%"));
+    let viewport = dom::element("viewport");
+    let _ = viewport.class_list().remove_1("scene-enter");
+    let _ = viewport.client_width();
+    let _ = viewport.class_list().add_1("scene-enter");
 }
 
 fn bind_pointer() -> Rc<Cell<[f32; 4]>> {

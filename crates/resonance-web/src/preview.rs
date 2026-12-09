@@ -7,6 +7,7 @@ pub struct Preview {
     points: Vec<[f32; 4]>,
     width: u32,
     height: u32,
+    network: resonance_scenes::network::Network,
 }
 
 impl Preview {
@@ -26,6 +27,7 @@ impl Preview {
             points,
             width: 0,
             height: 0,
+            network: resonance_scenes::network::Network::new(151),
         }
     }
 
@@ -126,6 +128,147 @@ impl Preview {
                 }
             }
             ctx.stroke();
+        }
+        ctx.set_global_alpha(1.0);
+    }
+
+    pub fn advanced(&mut self, frame: &resonance_renderer::Frame) {
+        let ctx = &self.context;
+        let w = f64::from(self.width);
+        let h = f64::from(self.height);
+        let t = f64::from(frame.clock[0] * frame.settings[1]);
+        let size = w.min(h);
+        let hue = f64::from(frame.settings[2]) * 360.0;
+        let bass = f64::from(frame.low[1]);
+        let center = (w * 0.5, h * 0.43);
+        ctx.set_global_alpha(1.0);
+        let _ = ctx.set_global_composite_operation("source-over");
+        ctx.set_fill_style_str("#080711");
+        ctx.fill_rect(0.0, 0.0, w, h);
+        let _ = ctx.set_global_composite_operation("lighter");
+        ctx.set_line_width(1.0);
+        match frame.view[3] as u8 {
+            3 => {
+                ctx.set_stroke_style_str(&format!("hsl({},82%,68%)", 276.0 + hue));
+                for i in 0..28 {
+                    let z = (i as f64 / 27.0 + t * 0.09).fract().max(0.01);
+                    ctx.set_global_alpha(z * 0.68);
+                    ctx.begin_path();
+                    for j in 0..50 {
+                        let x = j as f64 / 49.0;
+                        let dy = (x * 24.0 + i as f64 * 0.31 + t * 0.55).sin()
+                            * size
+                            * (0.013 + bass * 0.032);
+                        let y = h * 0.36 + z.powi(3) * h * 0.73 + dy * z * (0.4 + (x - 0.5).abs());
+                        if j == 0 {
+                            ctx.move_to(x * w, y);
+                        } else {
+                            ctx.line_to(x * w, y);
+                        }
+                    }
+                    ctx.stroke();
+                }
+                ctx.set_global_alpha(0.25);
+                for i in -10..=10 {
+                    ctx.begin_path();
+                    ctx.move_to(center.0 + f64::from(i) * w * 0.009, h * 0.36);
+                    ctx.line_to(center.0 + f64::from(i) * w * 0.078, h);
+                    ctx.stroke();
+                }
+            }
+            4 => {
+                for i in (0..34).rev() {
+                    let z = (i as f64 / 34.0 + t * 0.16).fract();
+                    let r = size * (0.055 + z.powi(3) * 1.12);
+                    ctx.set_stroke_style_str(&format!("hsl({},83%,67%)", 205.0 + z * 140.0 + hue));
+                    ctx.set_global_alpha(0.23 + z * 0.5);
+                    ctx.set_line_width(1.0 + z * 2.0);
+                    ctx.begin_path();
+                    for j in 0..=8 {
+                        let a = j as f64 * std::f64::consts::TAU / 8.0 + z * 2.2 + t * 0.17;
+                        let x = center.0 + a.cos() * r + (z * 3.1 + t).sin() * size * 0.09;
+                        let y = center.1 + a.sin() * r + (z * 3.5 + t).cos() * size * 0.08;
+                        if j == 0 {
+                            ctx.move_to(x, y);
+                        } else {
+                            ctx.line_to(x, y);
+                        }
+                    }
+                    ctx.stroke();
+                }
+            }
+            5 => {
+                let links = self.network.update(
+                    t as f32,
+                    (0.15 + bass * 0.09) as f32,
+                    (frame.scene[1] as usize).min(150),
+                );
+                ctx.set_stroke_style_str(&format!("hsl({},91%,70%)", 258.0 + hue));
+                ctx.set_fill_style_str("#d1c0ff");
+                for link in links {
+                    let x = center.0 + f64::from(link.start[0]) * size * 0.52;
+                    let y = center.1 + f64::from(link.start[1]) * size * 0.45;
+                    if link.start[2] > 0.5 {
+                        ctx.set_global_alpha(0.7);
+                        ctx.fill_rect(x - 1.2, y - 1.2, 2.4, 2.4);
+                    } else {
+                        let end_x = center.0 + f64::from(link.end[0]) * size * 0.52;
+                        let end_y = center.1 + f64::from(link.end[1]) * size * 0.45;
+                        ctx.set_global_alpha(0.07 + f64::from(link.start[3]) * 0.32);
+                        ctx.begin_path();
+                        ctx.move_to(x, y);
+                        ctx.line_to(end_x, end_y);
+                        ctx.stroke();
+                    }
+                }
+            }
+            6 => {
+                for i in 0..30 {
+                    let z = i as f64 / 29.0;
+                    ctx.set_stroke_style_str(&format!("hsl({},93%,72%)", 241.0 + z * 108.0 + hue));
+                    ctx.set_global_alpha(0.19 + z * 0.31);
+                    ctx.begin_path();
+                    for j in 0..=90 {
+                        let a = j as f64 / 90.0 * std::f64::consts::TAU;
+                        let r = size
+                            * 0.36
+                            * (z * std::f64::consts::PI).sin()
+                            * (0.74
+                                + 0.16 * (a * 3.0 + t + z * 5.0).cos()
+                                + (0.03 + bass * 0.055) * (a * 5.0 - t * 1.2).sin());
+                        let x = center.0 + a.cos() * r + size * 0.035 * (z * 5.0 + t).sin();
+                        let y = center.1 + a.sin() * r * 0.58 + size * (z - 0.5) * 0.53;
+                        if j == 0 {
+                            ctx.move_to(x, y);
+                        } else {
+                            ctx.line_to(x, y);
+                        }
+                    }
+                    ctx.stroke();
+                }
+            }
+            7 => {
+                for i in 0..57 {
+                    let z = i as f64 / 56.0;
+                    ctx.set_stroke_style_str(&format!("hsl({},80%,57%)", 155.0 + z * 105.0 + hue));
+                    ctx.set_global_alpha(0.07 + (1.0 - z) * 0.12);
+                    ctx.set_line_width(1.5);
+                    ctx.begin_path();
+                    for j in 0..80 {
+                        let x = j as f64 / 79.0;
+                        let dy = (x * 7.0 + z * 1.4 + t * 0.65).sin() * (0.10 + bass * 0.07)
+                            + (x * 14.0 - t * 0.19).sin() * 0.038;
+                        let y = h * (0.33 + z * 0.30 + dy);
+                        if j == 0 {
+                            ctx.move_to(x * w, y);
+                        } else {
+                            ctx.line_to(x * w, y);
+                        }
+                    }
+                    ctx.stroke();
+                }
+            }
+            _ => {}
         }
         ctx.set_global_alpha(1.0);
     }

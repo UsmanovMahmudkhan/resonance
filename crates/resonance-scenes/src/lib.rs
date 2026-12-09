@@ -1,3 +1,5 @@
+pub mod network;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[repr(u8)]
 pub enum SceneId {
@@ -47,6 +49,106 @@ impl SceneId {
             Self::Synapse => "Pulses travel through an evolving network.",
             Self::Morphosis => "An iridescent sculpture reshaped by sound.",
             Self::Aurora => "Ribbons of light drift through a layered atmosphere.",
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct SceneControls {
+    pub title: &'static str,
+    pub variants: [&'static str; 2],
+    pub detail: &'static str,
+    pub range: [u32; 3],
+    pub default_count: u32,
+    pub parameter: &'static str,
+    pub default_parameter: f32,
+}
+
+impl SceneId {
+    pub const fn controls(self) -> SceneControls {
+        let (title, variants, detail, range, default_count, parameter, default_parameter) =
+            match self {
+                Self::Singularity => (
+                    "Distribution",
+                    ["Orbital", "Spherical"],
+                    "Particles",
+                    [1000, 64000, 1000],
+                    10000,
+                    "Turbulence",
+                    0.38,
+                ),
+                Self::Spectrum => (
+                    "Layout",
+                    ["Circular", "Linear"],
+                    "Bars",
+                    [128, 512, 1],
+                    192,
+                    "Waveform mix",
+                    0.48,
+                ),
+                Self::Fluidity => (
+                    "Brush",
+                    ["Fine", "Wide"],
+                    "Simulation grid",
+                    [64, 384, 16],
+                    128,
+                    "Dissipation",
+                    0.32,
+                ),
+                Self::Horizon => (
+                    "Projection",
+                    ["Perspective", "Orthographic"],
+                    "Grid density",
+                    [16, 84, 1],
+                    52,
+                    "Camera height",
+                    0.33,
+                ),
+                Self::Infinity => (
+                    "Cross-section",
+                    ["Rounded", "Faceted"],
+                    "Ray steps",
+                    [24, 100, 1],
+                    48,
+                    "Travel speed",
+                    0.47,
+                ),
+                Self::Synapse => (
+                    "Network",
+                    ["Tight", "Spread"],
+                    "Nodes",
+                    [32, 256, 1],
+                    170,
+                    "Connection radius",
+                    0.55,
+                ),
+                Self::Morphosis => (
+                    "Cavity",
+                    ["Shallow", "Deep"],
+                    "Ray steps",
+                    [24, 100, 1],
+                    48,
+                    "Twist",
+                    0.48,
+                ),
+                Self::Aurora => (
+                    "Atmosphere",
+                    ["Polar", "Iridescent"],
+                    "Ribbons",
+                    [3, 14, 1],
+                    8,
+                    "Turbulence",
+                    0.43,
+                ),
+            };
+        SceneControls {
+            title,
+            variants,
+            detail,
+            range,
+            default_count,
+            parameter,
+            default_parameter,
         }
     }
 }

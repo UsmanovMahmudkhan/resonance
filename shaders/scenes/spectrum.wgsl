@@ -31,5 +31,5 @@ fn spectrum(p: vec2f) -> vec3f {
     let wave_x = w * 127.0;
     let wave_y = mix(waveform(u32(wave_x)), waveform(u32(wave_x) + 1u), fract(wave_x)) * 0.37;
     let trace = exp(-abs(space.y - wave_y) * 135.0) * (1.0 - smoothstep(0.32, 0.54, abs(space.x)));
-    return color * (bars + glow + ring) + vec3f(0.76, 0.66, 0.96) * trace * 0.47;
+    return color * (bars + glow + ring) + vec3f(0.76, 0.66, 0.96) * trace * frame.scene.z;
 }

@@ -1,6 +1,8 @@
 mod fluid;
+mod geometry;
 
 use fluid::Fluid;
+use geometry::{Synapse, Terrain};
 mod particles;
 mod post;
 
@@ -54,6 +56,8 @@ pub struct Gpu {
     graph: Option<post::RenderGraph>,
     fluid: Option<Fluid>,
     last_scene: u32,
+    terrain: Terrain,
+    synapse: Synapse,
 }
 
 impl Gpu {
@@ -151,6 +155,8 @@ impl Gpu {
         let particles = (tier == Tier::WebGpu)
             .then(|| ParticlePipeline::create(&device, &layout, scene_format));
         let fluid = (tier == Tier::WebGpu).then(|| Fluid::new(&device, &layout, scene_format));
+        let terrain = Terrain::create(&device, &layout, scene_format);
+        let synapse = Synapse::create(&device, &layout, scene_format);
         if let Some(error) = device.pop_error_scope().await {
             return Err(error.to_string());
         }
@@ -170,6 +176,8 @@ impl Gpu {
             graph,
             fluid,
             last_scene: 0,
+            terrain,
+            synapse,
         })
     }
 
@@ -242,6 +250,15 @@ impl Gpu {
                 fluid.reset();
             }
         }
+        if scene == 3 {
+            self.terrain
+                .update(&self.device, &self.queue, frame, width, height);
+        } else if self.last_scene == 3 {
+            self.terrain.reset();
+        }
+        if scene == 5 {
+            self.synapse.update(&self.queue, frame);
+        }
         self.last_scene = scene;
         {
             let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
@@ -270,6 +287,13 @@ impl Gpu {
             {
                 particles.draw(&mut pass, count);
             }
+            if scene == 5 {
+                self.synapse.render(&mut pass);
+            }
+        }
+        if scene == 3 {
+            self.terrain
+                .render(&mut encoder, &self.binding, scene_view, frame);
         }
         if let Some(graph) = &mut self.graph {
             graph.execute(&mut encoder, frame, &self.binding, &view);

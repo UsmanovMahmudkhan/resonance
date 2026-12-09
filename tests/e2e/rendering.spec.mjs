@@ -21,3 +21,47 @@ test('WebGL2 compatibility pipeline renders when the adapter is available', asyn
   await expect(page.locator('#backend')).toHaveText('WebGL2');
   await expect(page.locator('#visual-gpu')).toBeVisible();
 });
+
+const scenes = ['Singularity','Spectrum','Fluidity','Horizon','Infinity','Synapse','Morphosis','Aurora'];
+
+test('all eight Canvas scenes draw structurally distinct frames', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/?renderer=canvas');
+  await expect(page.locator('#resolution')).toHaveText(/\d+ × \d+/);
+  const signatures = new Set();
+  for (const scene of scenes) {
+    await page.getByRole('button', { name: new RegExp(scene) }).click();
+    await expect(page.locator('#scene-name')).toHaveText(scene);
+    const sample = await page.locator('#visual').evaluate(async canvas => {
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      const ctx = canvas.getContext('2d');
+      const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const histogram = new Uint32Array(12);
+      for (let i = 0; i < data.length; i += 4) {
+        for (let channel = 0; channel < 3; channel++) histogram[channel * 4 + (data[i+channel] >> 6)]++;
+      }
+      return Array.from(histogram).join(',');
+    });
+    signatures.add(sample);
+  }
+  expect(signatures.size).toBe(scenes.length);
+});
+
+test('all WebGPU scenes submit rendered frames without validation errors', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => {
+    if (message.type() === 'error' || /validation error|invalid command/i.test(message.text())) errors.push(message.text());
+  });
+  await page.goto('/');
+  const available = await page.evaluate(async () => Boolean(await navigator.gpu?.requestAdapter()));
+  test.skip(!available, 'Chromium has no WebGPU adapter on this runner');
+  await expect(page.locator('#backend')).toHaveText('WebGPU');
+  for (const scene of scenes) {
+    await page.getByRole('button', { name: new RegExp(scene) }).click();
+    await expect(page.locator('#scene-name')).toHaveText(scene);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  }
+  await expect(page.locator('#visual-gpu')).toBeVisible();
+  expect(errors).toEqual([]);
+});
