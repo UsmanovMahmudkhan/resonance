@@ -1635,6 +1635,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "resonance-presets"
+version = "0.1.0"
+dependencies = [
+ "resonance-dsp",
+ "resonance-scenes",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "resonance-renderer"
 version = "0.1.0"
 dependencies = [
@@ -1652,6 +1662,7 @@ name = "resonance-scenes"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
+ "serde",
 ]
 
 [[package]]
