@@ -20,3 +20,11 @@ cross-browser test results and release checks remain open.
   presets. Canvas 2D draws the fractal with sampled points. The WebGPU
   renderer adds warped feedback trails when Low flash is off.
 - Optional scene cycling advances every eight or sixteen detected onsets.
+
+## Playback controls
+
+- Mute speaker playback while the visualizer and source-audio recording
+  continue. Volume and mute preferences are stored on the current device.
+- Repeat a local file from the transport. The control is available while a
+  local file is selected, and the choice applies to subsequent files in the
+  same session.

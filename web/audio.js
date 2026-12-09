@@ -3,6 +3,8 @@ let source;
 let request = 0;
 let revision = 0;
 let pendingFile;
+let outputLevel = 0.75;
+let repeatFile = false;
 
 function audioGraph() {
   if (graph) return graph;
@@ -13,7 +15,7 @@ function audioGraph() {
   analysis.fftSize = 2048;
   analysis.smoothingTimeConstant = 0;
   const output = context.createGain();
-  output.gain.value = 0.75;
+  output.gain.value = outputLevel;
   output.connect(context.destination);
   const recording = context.createMediaStreamDestination();
   graph = { context, analysis, output, recording };
@@ -101,6 +103,7 @@ export async function loadFile(file) {
       dispose(item);
       return false;
     }
+    media.loop = repeatFile;
     route(item.node, true);
     select(item);
   } catch (error) {
@@ -233,9 +236,15 @@ export function seek(seconds) {
 }
 
 export function volume(level) {
-  if (graph && Number.isFinite(level)) {
-    graph.output.gain.setTargetAtTime(Math.max(0, Math.min(1, level)), graph.context.currentTime, 0.02);
+  if (Number.isFinite(level)) {
+    outputLevel = Math.max(0, Math.min(1, level));
+    if (graph) graph.output.gain.setTargetAtTime(outputLevel, graph.context.currentTime, 0.02);
   }
+}
+
+export function setFileRepeat(enabled) {
+  repeatFile = enabled;
+  if (source?.media) source.media.loop = enabled;
 }
 
 function playing(item) {

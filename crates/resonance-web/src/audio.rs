@@ -24,6 +24,8 @@ extern "C" {
     fn stop();
     fn toggle() -> Promise;
     fn volume(level: f64);
+    #[wasm_bindgen(js_name = setFileRepeat)]
+    fn set_file_repeat(enabled: bool);
     fn seek(seconds: f64);
     fn state() -> Array;
     #[wasm_bindgen(js_name = analyserSamples)]
@@ -144,7 +146,6 @@ fn run(promise: Promise, success: &'static str) {
             Ok(value) if value.as_bool() == Some(false) => {}
             Ok(_) => {
                 let _ = dom::element("viewport").remove_attribute("data-audio-error");
-                volume(dom::input("volume").value_as_number() / 100.0);
                 refresh();
                 dom::text("message", success);
             }
@@ -208,6 +209,73 @@ pub fn toggle_transport() {
     }
 }
 
+fn pressed(id: &str) -> bool {
+    dom::element(id).get_attribute("aria-pressed").as_deref() == Some("true")
+}
+
+fn set_pressed(id: &str, active: bool) {
+    let _ = dom::element(id).set_attribute("aria-pressed", if active { "true" } else { "false" });
+}
+
+fn apply_output_volume() {
+    let level = if pressed("mute") {
+        0.0
+    } else {
+        dom::input("volume").value_as_number() / 100.0
+    };
+    volume(level);
+}
+
+fn bind_output_controls() {
+    const VOLUME_KEY: &str = "resonance.playback-volume";
+    const MUTE_KEY: &str = "resonance.playback-muted";
+    let storage = dom::window().local_storage().ok().flatten();
+    if let Some(store) = &storage {
+        if let Some(level) = store
+            .get_item(VOLUME_KEY)
+            .ok()
+            .flatten()
+            .and_then(|value| value.parse::<f64>().ok())
+            .filter(|level| (0.0..=100.0).contains(level))
+        {
+            for id in ["volume", "mobile-volume"] {
+                dom::input(id).set_value_as_number(level);
+            }
+        }
+        let muted = store.get_item(MUTE_KEY).ok().flatten().as_deref() == Some("true");
+        for id in ["mute", "mobile-mute"] {
+            set_pressed(id, muted);
+        }
+    }
+    apply_output_volume();
+    for (id, other) in [("volume", "mobile-volume"), ("mobile-volume", "volume")] {
+        let input = dom::input(id);
+        dom::listen::<Event>(&input, "input", move |_| {
+            dom::input(other).set_value_as_number(dom::input(id).value_as_number());
+            apply_output_volume();
+        });
+        let storage = storage.clone();
+        dom::listen::<Event>(&input, "change", move |_| {
+            if let Some(store) = &storage {
+                let _ = store.set_item(VOLUME_KEY, &dom::input(id).value());
+            }
+        });
+    }
+    for id in ["mute", "mobile-mute"] {
+        let storage = storage.clone();
+        dom::click(id, move || {
+            let muted = !pressed(id);
+            for button in ["mute", "mobile-mute"] {
+                set_pressed(button, muted);
+            }
+            apply_output_volume();
+            if let Some(store) = &storage {
+                let _ = store.set_item(MUTE_KEY, if muted { "true" } else { "false" });
+            }
+        });
+    }
+}
+
 pub fn bind() {
     dom::click("start-demo", start_demo);
     dom::click("demo-source", start_demo);
@@ -245,13 +313,12 @@ pub fn bind() {
         }
         input.set_value("");
     });
-    for (id, other) in [("volume", "mobile-volume"), ("mobile-volume", "volume")] {
-        dom::listen::<Event>(&dom::input(id), "input", move |_| {
-            let level = dom::input(id).value_as_number();
-            dom::input(other).set_value_as_number(level);
-            volume(level / 100.0);
-        });
-    }
+    bind_output_controls();
+    dom::click("repeat-file", || {
+        let enabled = !pressed("repeat-file");
+        set_pressed("repeat-file", enabled);
+        set_file_repeat(enabled);
+    });
     dom::listen::<Event>(&dom::input("seek"), "input", |_| {
         seek(dom::input("seek").value_as_number());
     });
@@ -297,6 +364,7 @@ pub fn refresh() -> (EngineState, f32) {
     let duration = snapshot.get(4).as_f64().unwrap_or(0.0);
     let capture = kind == "microphone" || kind == "display";
     let silent = kind == "silent";
+    let _ = dom::element("repeat-file").toggle_attribute_with_force("disabled", kind != "file");
     dom::text(
         "track-name",
         &snapshot.get(1).as_string().unwrap_or_default(),

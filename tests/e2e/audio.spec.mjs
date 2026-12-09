@@ -46,6 +46,87 @@ test('a local WAV plays and a corrupt file reports a decoding error', async ({ p
   await expect(page.locator('#message')).toContainText(/decode|supported/i);
 });
 
+test('muting speaker output preserves analysis and remembers the desktop and mobile setting', async ({ page }) => {
+  await page.addInitScript(() => {
+    const createGain = AudioContext.prototype.createGain;
+    AudioContext.prototype.createGain = function () {
+      const gain = createGain.call(this);
+      globalThis.testSpeakerGain ??= gain.gain;
+      return gain;
+    };
+  });
+  await page.goto('/?renderer=canvas');
+  const mute = page.locator('#mute');
+  await page.locator('#volume').fill('38');
+  await mute.click();
+  await expect(mute).toHaveAttribute('aria-pressed', 'true');
+  await page.reload();
+  await expect(mute).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#volume')).toHaveValue('38');
+  await page.getByRole('button', { name: 'Start Experience' }).click();
+  expect(await page.evaluate(() => globalThis.testSpeakerGain.value)).toBe(0);
+  await expect(page.locator('#audio-peak')).not.toHaveText('0.00');
+
+  await page.setViewportSize({ width: 390, height: 780 });
+  await page.getByRole('button', { name: 'Toggle scene library' }).click();
+  const mobileMute = page.getByRole('button', { name: 'Mute playback' });
+  await expect(mobileMute).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('slider', { name: 'Volume' })).toHaveValue('38');
+  await mobileMute.click();
+  await expect(mute).toHaveAttribute('aria-pressed', 'false');
+  await expect.poll(() => page.evaluate(() => Math.round(globalThis.testSpeakerGain.value * 100))).toBe(38);
+});
+
+test('repeat keeps a local file playing past the end and can be turned off', async ({ page }) => {
+  await page.addInitScript(() => {
+    globalThis.Audio = new Proxy(Audio, {
+      construct(target, args) {
+        const media = new target(...args);
+        globalThis.testLocalAudio = media;
+        return media;
+      },
+    });
+  });
+  await page.goto('/?renderer=canvas');
+  const repeat = page.getByRole('button', { name: 'Repeat local file' });
+  await expect(repeat).toBeDisabled();
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Open audio', exact: true }).click();
+  await (await chooser).setFiles({ name: 'Loop.wav', mimeType: 'audio/wav', buffer: wave() });
+  await expect(repeat).toBeEnabled();
+  await repeat.click();
+  await expect(repeat).toHaveAttribute('aria-pressed', 'true');
+  const skipToEnd = () => page.evaluate(() => {
+    const media = globalThis.testLocalAudio;
+    media.currentTime = media.duration - 0.15;
+  });
+  await skipToEnd();
+  await expect.poll(() => page.evaluate(() => {
+    const media = globalThis.testLocalAudio;
+    return media.currentTime < 1 && !media.paused;
+  })).toBe(true);
+
+  await page.locator('#audio-file').setInputFiles({ name: 'Next.wav', mimeType: 'audio/wav', buffer: wave() });
+  await expect(page.locator('#track-name')).toHaveText('Next.wav');
+  expect(await page.evaluate(() => globalThis.testLocalAudio.loop)).toBe(true);
+
+  await page.setViewportSize({ width: 320, height: 680 });
+  const clockRight = await page.locator('#clock').evaluate(element => {
+    const text = document.createRange();
+    text.selectNodeContents(element);
+    return text.getBoundingClientRect().right;
+  });
+  const button = await repeat.boundingBox();
+  expect(clockRight).toBeLessThanOrEqual(button.x);
+  await repeat.click();
+  await expect(repeat).toHaveAttribute('aria-pressed', 'false');
+  await skipToEnd();
+  await expect(page.locator('#viewport-signal')).toHaveText('PAUSED');
+  await page.getByRole('button', { name: 'Toggle scene library' }).click();
+  await page.getByRole('button', { name: 'Demo', exact: true }).click();
+  await expect(repeat).toBeDisabled();
+});
+
 test('microphone permission denial keeps the studio usable', async ({ page }) => {
   await page.addInitScript(() => {
     navigator.mediaDevices.getUserMedia = async () => {

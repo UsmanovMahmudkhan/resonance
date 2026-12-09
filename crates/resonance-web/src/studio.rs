@@ -61,7 +61,10 @@ pub fn studio() -> impl IntoView {
                             <button id="synth-source" class="tool-button">"Play synth"</button>
                         </div>
                         <input id="audio-file" type="file" accept="audio/*,.flac,.ogg,.aac" aria-label="Local audio file" hidden />
-                        <label class="mobile-volume" for="mobile-volume">"Volume"<input id="mobile-volume" type="range" min="0" max="100" value="75" /></label>
+                        <div class="mobile-volume">
+                            <button id="mobile-mute" class="icon-button mute-button" aria-label="Mute playback" aria-pressed="false">"Mute"</button>
+                            <input id="mobile-volume" type="range" min="0" max="100" value="75" aria-label="Volume" />
+                        </div>
                         <p class="helper">"Drop audio in the viewport. Files stay on this device."</p>
                     </section>
                     <section class="settings preset-settings">
@@ -239,7 +242,9 @@ pub fn studio() -> impl IntoView {
             </div>
             <div class="transport-body" id="transport-body"><button id="play" class="play-button" aria-label="Play">"▶"</button>
                 <div class="timeline"><canvas id="transport-wave" class="transport-wave" aria-label="Live audio waveform"></canvas><input id="seek" type="range" min="0" max="1" step="0.01" value="0" aria-label="Playback progress" disabled />
-                <output id="clock">"00:00 / 00:00"</output></div></div>
+                <output id="clock">"00:00 / 00:00"</output></div>
+                <button id="repeat-file" class="icon-button" aria-label="Repeat local file" aria-pressed="false" title="Repeat local file" disabled>"↻"</button>
+            </div>
             <div class="transport-side" id="transport-side">
                 <div class="tempo"><strong id="bpm">"— BPM"</strong><small><span id="confidence">"0%"</span>" confidence"</small></div>
                 <div class="capture-controls">
@@ -247,7 +252,10 @@ pub fn studio() -> impl IntoView {
                     <button id="screenshot" class="tool-button" aria-label="Export PNG" title="Export PNG">"PNG"</button>
                     <button id="record" class="icon-button" aria-label="Record video" aria-pressed="false" title="Record video">"●"</button>
                 </div>
-                <label class="volume" for="volume"><span aria-hidden="true">"◖))"</span><input id="volume" type="range" min="0" max="100" value="75" aria-label="Volume" /></label>
+                <div class="volume">
+                    <button id="mute" class="icon-button mute-button" aria-label="Mute playback" aria-pressed="false">"Mute"</button>
+                    <input id="volume" type="range" min="0" max="100" value="75" aria-label="Volume" />
+                </div>
             </div>
         </footer>
     }
