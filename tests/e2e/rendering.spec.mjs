@@ -18,7 +18,10 @@ test('WebGL2 compatibility pipeline renders when the adapter is available', asyn
     return Boolean(gl);
   });
   test.skip(!available, 'Chromium has no WebGL2 context on this runner');
-  await expect(page.locator('#backend')).toHaveText('WebGL2');
+  await expect.poll(async () => ({
+    backend: await page.locator('#backend').textContent(),
+    error: await page.locator('#viewport').getAttribute('data-renderer-error'),
+  })).toEqual({ backend: 'WebGL2', error: null });
   await expect(page.locator('#visual-gpu')).toBeVisible();
 });
 

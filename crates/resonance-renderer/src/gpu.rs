@@ -82,7 +82,10 @@ impl Gpu {
             .ok_or_else(|| format!("No {} surface adapter available", tier.name()))?;
         let adapter_name = adapter.get_info().name;
         let limits = if tier == Tier::WebGl {
-            Limits::downlevel_webgl2_defaults()
+            Limits {
+                max_color_attachments: 1,
+                ..Limits::downlevel_webgl2_defaults()
+            }
         } else {
             Limits::downlevel_defaults()
         }
