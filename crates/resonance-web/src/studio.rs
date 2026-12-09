@@ -27,7 +27,7 @@ pub fn studio() -> impl IntoView {
                 <div class="panel-title"><h2>"Scene library"</h2><button id="close-library" class="drawer-close" aria-label="Close scene library">"×"</button></div>
                 <nav id="scenes" aria-label="Visualization scenes">
                     {SCENES.into_iter().enumerate().map(|(index,(name,detail,icon))| view! {
-                        <button class="scene" data-scene=index disabled={index > 1} aria-pressed={if index == 0 { "true" } else { "false" }}>
+                        <button class="scene" data-scene=index disabled={index > 2} aria-pressed={if index == 0 { "true" } else { "false" }}>
                             <span class=format!("scene-icon {icon}") aria-hidden="true"></span>
                             <span class="scene-label"><strong>{name}</strong><small>{detail}</small></span>
                         </button>

@@ -65,9 +65,8 @@ pub fn start() {
             "f" | "F" => fullscreen(),
             "h" | "H" => cinema(),
             " " => audio::toggle_transport(),
-            "ArrowLeft" | "ArrowRight" => {
-                select_scene(&scene_key, (scene_key.get() as usize + 1) % 2)
-            }
+            "ArrowLeft" => select_scene(&scene_key, (scene_key.get() as usize + 2) % 3),
+            "ArrowRight" => select_scene(&scene_key, (scene_key.get() as usize + 1) % 3),
             "Escape" => {
                 let classes = dom::element("studio").class_list();
                 for class in ["mobile-inspector", "mobile-library", "cinema"] {
@@ -128,6 +127,7 @@ pub fn start() {
             .unwrap_or(0.0);
         frame.scene[1] = dom::input("scene-count").value_as_number() as f32;
         frame.post = [controls[3].get(), controls[4].get(), controls[5].get(), 0.0];
+        frame.scene[2] = 0.32;
         frame.scene[3] = 3.0;
         frame.settings = [
             controls[0].get(),
@@ -155,7 +155,7 @@ pub fn start() {
 
 fn bind_scenes() -> Rc<Cell<SceneId>> {
     let scene = Rc::new(Cell::new(SceneId::default()));
-    for index in 0..2 {
+    for index in 0..3 {
         let scene = scene.clone();
         let selector = format!("[data-scene='{index}']");
         if let Ok(Some(button)) = dom::document().query_selector(&selector) {
@@ -188,6 +188,17 @@ fn select_scene(scene: &Cell<SceneId>, index: usize) {
         if selected == SceneId::Spectrum {
             (
                 "Layout", "Circular", "Linear", "Bars", "128", "512", "1", "192",
+            )
+        } else if selected == SceneId::Fluidity {
+            (
+                "Brush",
+                "Fine",
+                "Wide",
+                "Simulation grid",
+                "64",
+                "256",
+                "16",
+                "128",
             )
         } else {
             (

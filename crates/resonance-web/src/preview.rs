@@ -92,6 +92,44 @@ impl Preview {
         ctx.stroke();
     }
 
+    pub fn fluidity(&self, frame: &resonance_renderer::Frame) {
+        let ctx = &self.context;
+        let w = f64::from(self.width);
+        let h = f64::from(self.height);
+        let size = w.min(h);
+        let t = f64::from(frame.clock[0] * frame.settings[1]);
+        ctx.set_global_alpha(1.0);
+        let _ = ctx.set_global_composite_operation("source-over");
+        ctx.set_fill_style_str("#080711");
+        ctx.fill_rect(0.0, 0.0, w, h);
+        let _ = ctx.set_global_composite_operation("lighter");
+        let steer = f64::from(frame.pointer[2]) * 0.27;
+        let x = w * (0.5 + f64::from(frame.pointer[0] - 0.5) * steer);
+        let y = h * (0.43 + f64::from(frame.pointer[1] - 0.5) * steer);
+        for i in 0..26 {
+            let phase = i as f64 * 0.14;
+            ctx.set_stroke_style_str(&format!(
+                "hsl({}, 83%, 64%)",
+                172.0 + phase * 29.0 + f64::from(frame.settings[2]) * 360.0
+            ));
+            ctx.set_global_alpha(0.29 - i as f64 * 0.006);
+            ctx.set_line_width((size * 0.0015).max(1.0));
+            ctx.begin_path();
+            for j in 0..120 {
+                let r = (j as f64 / 120.0).powf(1.3) * (0.49 + f64::from(frame.low[1]) * 0.11);
+                let a = phase + r * 16.0 + t + (phase + t * 0.4).sin() * r * 2.3;
+                let point = (x + a.cos() * r * size, y + a.sin() * r * size * 0.75);
+                if j == 0 {
+                    ctx.move_to(point.0, point.1);
+                } else {
+                    ctx.line_to(point.0, point.1);
+                }
+            }
+            ctx.stroke();
+        }
+        ctx.set_global_alpha(1.0);
+    }
+
     pub fn render(&self, time: f32, intensity: f32, movement: f32, hue: f32) {
         let ctx = &self.context;
         let (w, h) = (self.width as f64, self.height as f64);

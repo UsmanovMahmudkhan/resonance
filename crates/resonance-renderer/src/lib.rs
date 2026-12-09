@@ -24,6 +24,18 @@ pub const POST_SHADER: &str = concat!(
     include_str!("../../../shaders/postprocess/post.wgsl")
 );
 
+pub const FLUID_SHADER: &str = concat!(
+    include_str!("../../../shaders/common/frame.wgsl"),
+    "\n",
+    include_str!("../../../shaders/compute/fluid.wgsl")
+);
+
+pub const FLUID_DISPLAY_SHADER: &str = concat!(
+    include_str!("../../../shaders/common/frame.wgsl"),
+    "\n",
+    include_str!("../../../shaders/scenes/fluid-display.wgsl")
+);
+
 #[repr(C, align(16))]
 #[derive(Clone, Copy, Pod, Zeroable)]
 pub struct Frame {
@@ -92,6 +104,12 @@ mod tests {
     #[test]
     fn post_shader_validates() {
         validate(POST_SHADER);
+    }
+
+    #[test]
+    fn fluid_shaders_validate() {
+        validate(FLUID_SHADER);
+        validate(FLUID_DISPLAY_SHADER);
     }
 
     #[test]

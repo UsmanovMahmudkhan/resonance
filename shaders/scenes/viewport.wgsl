@@ -25,12 +25,29 @@ fn orbit_field(p: vec2f) -> vec3f {
     return mist + vec3f(0.20, 0.11, 0.42) * exp(-r * 3.4) * 0.16;
 }
 
+fn ink_preview(p: vec2f) -> vec3f {
+    let e = p - (frame.pointer.xy - 0.5) * frame.pointer.z * 0.62;
+    let r = length(e);
+    let a = atan2(e.y, e.x + 0.0001);
+    let t = frame.clock.x * frame.settings.y;
+    let ripples = sin(r * 18.0 - a * 3.0 + sin(a * 2.0 - t) * 2.3 - t);
+    let threads = pow(0.5 + 0.5 * ripples, 9.0) *
+        exp(-r * 2.2) * smoothstep(0.0, 0.19, r);
+    return palette(a * 0.08 + r * 0.45 + frame.settings.z) * threads *
+        (0.5 + frame.low.y + frame.pointer.z * 0.5);
+}
+
 @fragment fn viewport(input: Quad) -> @location(0) vec4f {
     let aspect = frame.view.x / max(frame.view.y, 1.0);
     let p = (input.uv * 2.0 - 1.0) * vec2f(aspect, 1.0);
     let seed = frame.settings.w;
     let stars = star_layer(p + seed, 19.0) * 0.38 + star_layer(p - 2.3 - seed, 47.0) * 0.22;
     let base = vec3f(0.009, 0.007, 0.019);
-    let art = select(orbit_field(p), spectrum(p), frame.view.w == 1.0);
+    var art: vec3f;
+    switch u32(frame.view.w) {
+        case 1u: { art = spectrum(p); }
+        case 2u: { art = ink_preview(p); }
+        default: { art = orbit_field(p); }
+    }
     return vec4f(base + stars + art, 1.0);
 }

@@ -1,3 +1,6 @@
+mod fluid;
+
+use fluid::Fluid;
 mod particles;
 mod post;
 
@@ -49,6 +52,8 @@ pub struct Gpu {
     lost: Arc<AtomicBool>,
     particles: Option<ParticlePipeline>,
     graph: Option<post::RenderGraph>,
+    fluid: Option<Fluid>,
+    last_scene: u32,
 }
 
 impl Gpu {
@@ -145,6 +150,7 @@ impl Gpu {
             fullscreen_pipeline(&device, &pipeline_layout, &shader, "viewport", scene_format);
         let particles = (tier == Tier::WebGpu)
             .then(|| ParticlePipeline::create(&device, &layout, scene_format));
+        let fluid = (tier == Tier::WebGpu).then(|| Fluid::new(&device, &layout, scene_format));
         if let Some(error) = device.pop_error_scope().await {
             return Err(error.to_string());
         }
@@ -162,6 +168,8 @@ impl Gpu {
             lost,
             particles,
             graph,
+            fluid,
+            last_scene: 0,
         })
     }
 
@@ -226,6 +234,15 @@ impl Gpu {
                 frame.scene[0] > 0.5,
             );
         }
+        let scene = frame.view[3] as u32;
+        if let Some(fluid) = &mut self.fluid {
+            if scene == 2 {
+                fluid.simulate(&self.device, &mut encoder, frame, &self.binding);
+            } else if self.last_scene == 2 {
+                fluid.reset();
+            }
+        }
+        self.last_scene = scene;
         {
             let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
                 label: Some("Viewport"),
@@ -239,9 +256,15 @@ impl Gpu {
                 })],
                 ..Default::default()
             });
-            pass.set_pipeline(&self.pipeline);
             pass.set_bind_group(0, &self.binding, &[]);
-            pass.draw(0..3, 0..1);
+            if scene == 2
+                && let Some(fluid) = &self.fluid
+            {
+                fluid.render(&mut pass);
+            } else {
+                pass.set_pipeline(&self.pipeline);
+                pass.draw(0..3, 0..1);
+            }
             if frame.view[3] == 0.0
                 && let Some(particles) = &self.particles
             {
