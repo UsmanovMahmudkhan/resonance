@@ -27,7 +27,7 @@ pub fn studio() -> impl IntoView {
                 <div class="panel-title"><h2>"Scene library"</h2><button id="close-library" class="drawer-close" aria-label="Close scene library">"×"</button></div>
                 <nav id="scenes" aria-label="Visualization scenes">
                     {SCENES.into_iter().enumerate().map(|(index,(name,detail,icon))| view! {
-                        <button class="scene" data-scene=index disabled={index != 0} aria-pressed={if index == 0 { "true" } else { "false" }}>
+                        <button class="scene" data-scene=index aria-pressed={if index == 0 { "true" } else { "false" }}>
                             <span class=format!("scene-icon {icon}") aria-hidden="true"></span>
                             <span class="scene-label"><strong>{name}</strong><small>{detail}</small></span>
                         </button>
@@ -81,6 +81,23 @@ pub fn studio() -> impl IntoView {
                         <input id="motion" type="range" min="0" max="100" value="50"/>
                         <label for="hue">"Color shift" <output id="hue-value">"0°"</output></label>
                         <input id="hue" type="range" min="0" max="360" value="0"/>
+                        <label for="scene-form"><span id="form-label">"Distribution"</span>
+                            <select id="scene-form"><option value="0" id="form-first">"Orbital"</option><option value="1" id="form-second">"Spherical"</option></select>
+                        </label>
+                        <label for="scene-count"><span id="count-label">"Particles"</span><output id="scene-count-value">"10000"</output></label>
+                        <input id="scene-count" type="range" min="1000" max="64000" step="1000" value="10000" />
+                        <label for="scene-extra"><span id="extra-label">"Turbulence"</span><output id="scene-extra-value">"38%"</output></label>
+                        <input id="scene-extra" type="range" min="0" max="100" step="1" value="38" />
+                    </section>
+                    <section class="settings post-settings">
+                        <h3>"Post-processing"</h3>
+                        <label for="bloom">"Bloom"<output id="bloom-value">"35%"</output></label>
+                        <input id="bloom" type="range" min="0" max="100" value="35" />
+                        <label for="trails">"Trails"<output id="trails-value">"25%"</output></label>
+                        <input id="trails" type="range" min="0" max="100" value="25" />
+                        <label for="exposure">"Exposure"<output id="exposure-value">"40%"</output></label>
+                        <input id="exposure" type="range" min="0" max="100" value="40" />
+                        <p class="helper" id="post-help">"Full effects require WebGPU."</p>
                     </section>
                     <section class="settings signal-settings">
                         <h3>"Audio analysis"</h3>

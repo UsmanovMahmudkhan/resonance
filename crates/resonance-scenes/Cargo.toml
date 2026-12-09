@@ -1,0 +1,10 @@
+[package]
+name = "resonance-scenes"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+bytemuck = { version = "1.23", features = ["derive"] }

@@ -8,6 +8,8 @@ mod preview;
 mod runtime;
 #[cfg(target_arch = "wasm32")]
 mod studio;
+#[cfg(target_arch = "wasm32")]
+mod viewport;
 
 #[cfg(target_arch = "wasm32")]
 fn main() {
