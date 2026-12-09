@@ -33,7 +33,18 @@ pub fn studio() -> impl IntoView {
                         </button>
                     }).collect_view()}
                 </nav>
-                <div class="rail-end" id="library-tools"></div>
+                <div class="rail-end" id="library-tools">
+                    <section class="settings source-settings">
+                        <h3>"Audio input"</h3>
+                        <div class="source-buttons">
+                            <button id="demo-source" class="tool-button">"Demo"</button>
+                            <button id="local-source" class="tool-button">"Open file"</button>
+                            <button id="mic-source" class="tool-button">"Mic"</button>
+                        </div>
+                        <input id="audio-file" type="file" accept="audio/*,.flac,.ogg,.aac" aria-label="Local audio file" hidden />
+                        <p class="helper">"Drop audio in the viewport. Files stay on this device."</p>
+                    </section>
+                </div>
             </aside>
             <section class="stage" id="stage" aria-label="Live visualization">
                 <div class="stage-head">
@@ -47,14 +58,17 @@ pub fn studio() -> impl IntoView {
                 <div class="viewport" id="viewport">
                     <canvas id="visual" aria-label="Audio-reactive scene"></canvas>
                     <div class="frame-corners" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-                    <div class="viewport-hud"><span id="viewport-state"><i></i>"SILENT PREVIEW"</span><span id="resolution">"—"</span></div>
+                    <div class="viewport-hud"><span id="viewport-state"><i></i><span id="viewport-signal">"SILENT PREVIEW"</span></span><span id="resolution">"—"</span></div>
                     <div class="scene-overlay">
                         <h1 id="scene-name">"Singularity"</h1>
                         <p id="scene-detail">"A particle field in orbit around a central attractor."</p>
-                        <div id="stage-actions"></div>
+                        <div id="stage-actions" class="action-row">
+                            <button id="start-demo" class="primary">"▶  Start Experience"</button>
+                            <button id="silent-preview" class="tool-button">"Silent preview"</button>
+                        </div>
                     </div>
                 </div>
-                <div class="stage-foot"><span><span class="signal-mark" aria-hidden="true">"∿"</span> " LIVE SIGNAL"</span><output id="message" aria-live="polite">"Development preview"</output><span id="stage-diagnostic"></span></div>
+                <div class="stage-foot"><span><span class="signal-mark" aria-hidden="true">"∿"</span> " LIVE SIGNAL"</span><output id="message" aria-live="polite">"Choose a source or start the demo"</output><span id="stage-diagnostic"></span></div>
             </section>
             <aside class="rail inspector" id="inspector">
                 <div class="panel-title"><h2>"Scene controls"</h2><button id="close-inspector" class="drawer-close" aria-label="Close controls">"×"</button></div>
@@ -68,6 +82,17 @@ pub fn studio() -> impl IntoView {
                         <label for="hue">"Color shift" <output id="hue-value">"0°"</output></label>
                         <input id="hue" type="range" min="0" max="360" value="0"/>
                     </section>
+                    <section class="settings signal-settings">
+                        <h3>"Audio analysis"</h3>
+                        <label for="fft-size">"FFT window"<select id="fft-size"><option>"1024"</option><option selected>"2048"</option><option>"4096"</option></select></label>
+                        <dl class="diagnostics">
+                            <div><dt>"RMS"</dt><dd id="audio-rms">"0.00"</dd></div>
+                            <div><dt>"Peak"</dt><dd id="audio-peak">"0.00"</dd></div>
+                            <div><dt>"Centroid"</dt><dd id="audio-centroid">"0 Hz"</dd></div>
+                            <div><dt>"PCM"</dt><dd id="audio-source-status">"Idle"</dd></div>
+                            <div><dt>"Latency / drops"</dt><dd id="audio-latency">"—"</dd></div>
+                        </dl>
+                    </section>
                 </div>
             </aside>
         </main>
@@ -76,8 +101,13 @@ pub fn studio() -> impl IntoView {
                 <span class="track-icon" aria-hidden="true">"♫"</span>
                 <div><strong id="track-name">"Silent preview"</strong><small id="track-kind">"LOCAL SESSION"</small></div>
             </div>
-            <div class="transport-body" id="transport-body"><span class="transport-empty">"Audio input will appear here"</span></div>
-            <div class="transport-side" id="transport-side"></div>
+            <div class="transport-body" id="transport-body"><button id="play" class="play-button" aria-label="Play">"▶"</button>
+                <div class="timeline"><input id="seek" type="range" min="0" max="1" step="0.01" value="0" aria-label="Playback progress" disabled />
+                <output id="clock">"00:00 / 00:00"</output></div></div>
+            <div class="transport-side" id="transport-side">
+                <div class="tempo"><strong id="bpm">"— BPM"</strong><small><span id="confidence">"0%"</span>" confidence"</small></div>
+                <label class="volume" for="volume"><span aria-hidden="true">"◖))"</span><input id="volume" type="range" min="0" max="100" value="75" aria-label="Volume" /></label>
+            </div>
         </footer>
     }
 }

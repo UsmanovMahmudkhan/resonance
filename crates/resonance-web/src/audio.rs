@@ -1,0 +1,299 @@
+use js_sys::{Array, Float32Array, Promise};
+use wasm_bindgen::{JsValue, prelude::wasm_bindgen};
+use wasm_bindgen_futures::{JsFuture, spawn_local};
+use web_sys::{DragEvent, Event, File};
+
+use resonance_dsp::{
+    analyzer::{Analyzer, FftSize},
+    features::AudioFeatures,
+};
+
+use crate::dom;
+
+#[wasm_bindgen(raw_module = "/audio.js")]
+extern "C" {
+    fn activate() -> Promise;
+    #[wasm_bindgen(js_name = loadFile)]
+    fn load_file(file: File) -> Promise;
+    fn demo(samples: &Float32Array) -> Promise;
+    fn capture(display: bool) -> Promise;
+    fn stop();
+    fn toggle() -> Promise;
+    fn volume(level: f64);
+    fn seek(seconds: f64);
+    fn state() -> Array;
+    #[wasm_bindgen(js_name = analyserSamples)]
+    fn analyser_samples(buffer: &Float32Array) -> f32;
+    #[wasm_bindgen(js_name = sourceRevision)]
+    fn source_revision() -> u32;
+    #[wasm_bindgen(js_name = sampleStatus)]
+    fn sample_status() -> f32;
+    #[wasm_bindgen(js_name = workletSamples)]
+    fn worklet_samples(buffer: &Float32Array) -> bool;
+    #[wasm_bindgen(js_name = sampleMetrics)]
+    fn sample_metrics() -> Array;
+}
+
+pub struct Audio {
+    analyzer: Analyzer,
+    samples: Vec<f32>,
+    analyser_transfer: Float32Array,
+    worklet_transfer: Float32Array,
+    block: [f32; 1024],
+    rate: f32,
+    source_revision: u32,
+    size: FftSize,
+    pub status: &'static str,
+}
+
+impl Audio {
+    pub fn new() -> Self {
+        let size = FftSize::Medium;
+        Self {
+            analyzer: Analyzer::new(size, 48_000.0),
+            samples: vec![0.0; size.samples()],
+            analyser_transfer: Float32Array::new_with_length(size.samples() as u32),
+            worklet_transfer: Float32Array::new_with_length(1024),
+            block: [0.0; 1024],
+            rate: 48_000.0,
+            source_revision: 0,
+            size,
+            status: "Idle",
+        }
+    }
+
+    pub fn configure(&mut self, size: FftSize) {
+        if size != self.size {
+            self.size = size;
+            self.samples.resize(size.samples(), 0.0);
+            self.analyser_transfer = Float32Array::new_with_length(size.samples() as u32);
+            self.analyzer = Analyzer::new(size, self.rate);
+        }
+    }
+
+    pub fn update(&mut self, dt: f32) -> &AudioFeatures {
+        let status = sample_status();
+        let rate = status.abs();
+        if rate > 0.0 && rate != self.rate {
+            self.rate = rate;
+            self.analyzer = Analyzer::new(self.size, rate);
+        }
+        let revision = source_revision();
+        if revision != self.source_revision {
+            self.source_revision = revision;
+            self.analyzer.reset();
+        }
+        if status > 0.0 {
+            self.status = "AudioWorklet";
+            for _ in 0..4 {
+                if !worklet_samples(&self.worklet_transfer) {
+                    break;
+                }
+                self.worklet_transfer.copy_to(&mut self.block);
+                self.analyzer.push(&self.block);
+            }
+        } else {
+            if status < 0.0 && analyser_samples(&self.analyser_transfer) > 0.0 {
+                self.status = "AnalyserNode";
+                self.analyser_transfer.copy_to(&mut self.samples);
+            } else {
+                self.status = "Idle";
+                self.samples.fill(0.0);
+            }
+            self.analyzer.analyze(&self.samples, dt);
+        }
+        self.analyzer.features()
+    }
+
+    pub fn report(&self) {
+        let f = self.analyzer.features();
+        dom::text(
+            "bpm",
+            &f.tempo
+                .map_or("— BPM".to_owned(), |tempo| format!("{tempo:.0} BPM")),
+        );
+        dom::text("confidence", &format!("{:.0}%", f.confidence * 100.0));
+        dom::text("audio-rms", &format!("{:.2}", f.rms));
+        dom::text("audio-peak", &format!("{:.2}", f.peak));
+        dom::text("audio-centroid", &format!("{:.0} Hz", f.centroid_hz));
+        dom::text("audio-source-status", self.status);
+        let metrics = sample_metrics();
+        let latency = metrics.get(0).as_f64().unwrap_or(0.0);
+        let dropped = metrics.get(1).as_f64().unwrap_or(0.0);
+        dom::text("audio-latency", &format!("{latency:.0} ms / {dropped:.0}"));
+    }
+}
+
+fn load(file: File) {
+    dom::text("message", "Decoding local audio…");
+    run(load_file(file), "Local audio ready");
+}
+
+fn run(promise: Promise, success: &'static str) {
+    spawn_local(async move {
+        match JsFuture::from(promise).await {
+            Ok(_) => {
+                volume(dom::input("volume").value_as_number() / 100.0);
+                refresh();
+                dom::text("message", success);
+            }
+            Err(error) => report_error(error),
+        }
+    });
+}
+
+fn report_error(error: JsValue) {
+    let reason = js_sys::Reflect::get(&error, &"message".into())
+        .ok()
+        .and_then(|message| message.as_string())
+        .or_else(|| error.as_string())
+        .unwrap_or_else(|| "The audio request failed.".into());
+    dom::text("message", &reason);
+}
+
+fn start_demo() {
+    dom::text("message", "Preparing procedural audio…");
+    let activation = activate();
+    spawn_local(async move {
+        match JsFuture::from(activation).await {
+            Ok(rate) => {
+                let samples =
+                    resonance_dsp::demo::afterimage(rate.as_f64().unwrap_or(48_000.0) as u32);
+                run(
+                    demo(&Float32Array::from(samples.as_slice())),
+                    "Procedural demo playing",
+                );
+            }
+            Err(error) => report_error(error),
+        }
+    });
+}
+
+pub fn toggle_transport() {
+    if state().get(0).as_string().as_deref() == Some("silent") {
+        start_demo();
+    } else {
+        run(toggle(), "");
+    }
+}
+
+pub fn bind() {
+    dom::click("start-demo", start_demo);
+    dom::click("demo-source", start_demo);
+    dom::click("silent-preview", || {
+        stop();
+        refresh();
+        dom::text("message", "Silent preview");
+    });
+    dom::click("play", toggle_transport);
+    dom::click("local-source", || dom::input("audio-file").click());
+    dom::click("mic-source", || {
+        dom::text("message", "Waiting for microphone permission…");
+        run(capture(false), "Microphone active");
+    });
+    dom::listen::<Event>(&dom::input("audio-file"), "change", |_| {
+        let input = dom::input("audio-file");
+        if let Some(file) = input.files().and_then(|files| files.get(0)) {
+            load(file);
+        }
+        input.set_value("");
+    });
+    dom::listen::<Event>(&dom::input("volume"), "input", |_| {
+        volume(dom::input("volume").value_as_number() / 100.0);
+    });
+    dom::listen::<Event>(&dom::input("seek"), "input", |_| {
+        seek(dom::input("seek").value_as_number());
+    });
+    let stage = dom::element("viewport");
+    dom::listen::<DragEvent>(&stage, "dragover", |event| {
+        if let Some(transfer) = event.data_transfer()
+            && transfer.types().includes(&"Files".into(), 0)
+        {
+            event.prevent_default();
+            let _ = dom::element("viewport").class_list().add_1("drag-over");
+        }
+    });
+    dom::listen::<DragEvent>(&stage, "dragleave", |_| {
+        let _ = dom::element("viewport").class_list().remove_1("drag-over");
+    });
+    dom::listen::<DragEvent>(&dom::window(), "dragover", |event| {
+        if event
+            .data_transfer()
+            .is_some_and(|transfer| transfer.types().includes(&"Files".into(), 0))
+        {
+            event.prevent_default();
+        }
+    });
+    dom::listen::<DragEvent>(&dom::window(), "drop", |event| {
+        event.prevent_default();
+        let _ = dom::element("viewport").class_list().remove_1("drag-over");
+        if let Some(file) = event
+            .data_transfer()
+            .and_then(|transfer| transfer.files())
+            .and_then(|files| files.get(0))
+        {
+            load(file);
+        }
+    });
+    refresh();
+}
+
+pub fn refresh() {
+    let snapshot = state();
+    let kind = snapshot.get(0);
+    let playing = snapshot.get(2).as_bool().unwrap_or(false);
+    let current = snapshot.get(3).as_f64().unwrap_or(0.0);
+    let duration = snapshot.get(4).as_f64().unwrap_or(0.0);
+    let capture = kind == "microphone" || kind == "display";
+    let silent = kind == "silent";
+    dom::text(
+        "track-name",
+        &snapshot.get(1).as_string().unwrap_or_default(),
+    );
+    dom::text(
+        "track-kind",
+        match kind.as_string().as_deref() {
+            Some("file") => "LOCAL FILE",
+            Some("demo") => "PROCEDURAL DEMO",
+            Some("microphone") => "MICROPHONE",
+            Some("display") => "DISPLAY AUDIO",
+            _ => "LOCAL SESSION",
+        },
+    );
+    dom::text(
+        "viewport-signal",
+        if playing {
+            "AUDIO ACTIVE"
+        } else if silent {
+            "SILENT PREVIEW"
+        } else {
+            "PAUSED"
+        },
+    );
+    let play = dom::element("play");
+    let (symbol, label) = if capture {
+        ("■", "Stop capture")
+    } else if playing {
+        ("Ⅱ", "Pause")
+    } else {
+        ("▶", "Play")
+    };
+    play.set_text_content(Some(symbol));
+    let _ = play.set_attribute("aria-label", label);
+    let _ = dom::element("stage-actions")
+        .class_list()
+        .toggle_with_force("dormant", !silent);
+    let range = dom::input("seek");
+    range.set_disabled(duration <= 0.0);
+    range.set_max(&duration.to_string());
+    range.set_value_as_number(current);
+    dom::text(
+        "clock",
+        &format!("{} / {}", clock(current), clock(duration)),
+    );
+}
+
+fn clock(time: f64) -> String {
+    let seconds = time.max(0.0) as u32;
+    format!("{:02}:{:02}", seconds / 60, seconds % 60)
+}

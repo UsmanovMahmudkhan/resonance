@@ -6,11 +6,16 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[dependencies]
+resonance-dsp = { path = "../resonance-dsp" }
+
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 leptos = { version = "=0.8.15", features = ["csr"] }
 wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
 web-sys = { version = "0.3", features = [
-  "CanvasGradient", "CanvasRenderingContext2d", "Document", "DomTokenList",
+  "DataTransfer", "DragEvent", "File", "FileList", "CanvasGradient", "CanvasRenderingContext2d", "Document", "DomTokenList",
   "Element", "Event", "EventTarget", "HtmlCanvasElement", "HtmlElement",
-  "HtmlInputElement", "KeyboardEvent", "MediaQueryList", "Window",
+  "HtmlInputElement", "HtmlSelectElement", "KeyboardEvent", "MediaQueryList", "Window",
 ] }
