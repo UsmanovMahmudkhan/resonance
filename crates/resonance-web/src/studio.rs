@@ -16,6 +16,7 @@ pub fn studio() -> impl IntoView {
         <header class="top">
             <div class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><div><strong>"RESONANCE"</strong><small>"AUDIOVISUAL STUDIO"</small></div></div>
             <div class="top-right">
+                <span class="top-scene" id="top-scene">"Singularity"</span>
                 <span class="status"><i></i><span id="backend">"Initializing"</span></span>
                 <span id="fps" class="fps">"— FPS"</span>
                 <a class="icon-button source-link" href="https://github.com/UsmanovMahmudkhan/resonance" aria-label="View source on GitHub" target="_blank" rel="noreferrer">"GitHub " <span aria-hidden="true">"↗"</span></a>
@@ -143,6 +144,11 @@ pub fn studio() -> impl IntoView {
                         <select id="route-list" aria-label="Active modulation routes"></select>
                         <button id="route-remove" class="tool-button">"Remove selected"</button>
                     </details>
+                    <details class="settings sub-panel">
+                        <summary>"Comfort settings"</summary>
+                        <label for="reduced-motion">"Reduced motion"<input id="reduced-motion" type="checkbox" /></label>
+                        <label for="low-flash">"Low flash"<input id="low-flash" type="checkbox" checked /></label>
+                    </details>
                     <section class="settings post-settings">
                         <h3>"Post-processing"</h3>
                         <label for="bloom">"Bloom"<output id="bloom-value">"35%"</output></label>
@@ -158,6 +164,11 @@ pub fn studio() -> impl IntoView {
                         <label for="sensitivity">"Sensitivity"<output id="sensitivity-value">"50%"</output></label>
                         <input id="sensitivity" type="range" min="0" max="100" value="50" />
                         <label for="fft-size">"FFT window"<select id="fft-size"><option>"1024"</option><option selected>"2048"</option><option>"4096"</option></select></label>
+                        <div class="band-meters">
+                            {["Sub", "Bass", "Low mid", "Mid", "Upper mid", "Presence", "Treble"].into_iter().enumerate().map(|(i,name)| view! {
+                                <div><label for=format!("band-{i}")>{name}</label><meter id=format!("band-{i}") min="0" max="1" value="0"></meter></div>
+                            }).collect_view()}
+                        </div>
                         <dl class="diagnostics">
                             <div><dt>"RMS"</dt><dd id="audio-rms">"0.00"</dd></div>
                             <div><dt>"Peak"</dt><dd id="audio-peak">"0.00"</dd></div>
@@ -175,7 +186,7 @@ pub fn studio() -> impl IntoView {
                 <div><strong id="track-name">"Silent preview"</strong><small id="track-kind">"LOCAL SESSION"</small></div>
             </div>
             <div class="transport-body" id="transport-body"><button id="play" class="play-button" aria-label="Play">"▶"</button>
-                <div class="timeline"><input id="seek" type="range" min="0" max="1" step="0.01" value="0" aria-label="Playback progress" disabled />
+                <div class="timeline"><canvas id="transport-wave" class="transport-wave" aria-label="Live audio waveform"></canvas><input id="seek" type="range" min="0" max="1" step="0.01" value="0" aria-label="Playback progress" disabled />
                 <output id="clock">"00:00 / 00:00"</output></div></div>
             <div class="transport-side" id="transport-side">
                 <div class="tempo"><strong id="bpm">"— BPM"</strong><small><span id="confidence">"0%"</span>" confidence"</small></div>

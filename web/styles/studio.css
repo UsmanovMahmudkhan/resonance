@@ -195,3 +195,12 @@ select { max-width: 100%; background: #20202e; border: 1px solid #383447; border
 .color-inputs input { width: 31px; height: 24px; border: 0; background: transparent; padding: 0; }
 .modulation-panel input[type="number"] { width: 66px; padding: 3px 5px; }
 .modulation-panel #route-list { display: block; width: 100%; margin: 7px 0; }
+.top-scene { color: #d8d3e6; font: 11px var(--mono); }
+.band-meters { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; margin: 11px 0; }
+.band-meters div { display: grid; grid-template-columns: 1fr 30px; gap: 4px; align-items: center; }
+.band-meters label { margin: 0; white-space: nowrap; font-size: 9px; color: var(--soft); }
+.band-meters meter { width: 30px; height: 7px; }
+meter::-webkit-meter-optimum-value { background: #aa92f6; }
+.timeline { grid-template-rows: 16px auto; }
+.timeline .transport-wave { display: block; height: 16px; width: 100%; grid-column: 1 / -1; }
+@media (max-width: 700px) { .top-scene { display: none; } .timeline { grid-template-rows: 13px auto auto; } .timeline .transport-wave { height: 13px; } }

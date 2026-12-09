@@ -21,3 +21,29 @@ test('mobile controls open and close without horizontal overflow', async ({ page
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
+
+test('keyboard changes scenes and cinema while preserving form input', async ({ page }) => {
+  await page.goto('/?renderer=canvas');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('#scene-name')).toHaveText('Spectrum');
+  await page.keyboard.press('h');
+  await expect(page.locator('#studio')).toHaveClass(/cinema/);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#studio')).not.toHaveClass(/cinema/);
+  const name = page.getByRole('textbox', { name: 'Preset name' });
+  await name.press('h');
+  await expect(page.locator('#studio')).not.toHaveClass(/cinema/);
+  await expect(name).toHaveValue('h');
+});
+
+test('comfort preferences persist on this device', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/?renderer=canvas');
+  await page.getByText('Comfort settings', { exact: true }).click();
+  await expect(page.getByRole('checkbox', { name: 'Reduced motion' })).toBeChecked();
+  await expect(page.getByRole('checkbox', { name: 'Low flash' })).toBeChecked();
+  await page.getByRole('checkbox', { name: 'Low flash' }).uncheck();
+  await page.reload();
+  await page.getByText('Comfort settings', { exact: true }).click();
+  await expect(page.getByRole('checkbox', { name: 'Low flash' })).not.toBeChecked();
+});

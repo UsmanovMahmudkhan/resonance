@@ -14,6 +14,7 @@ use crate::{
     audio,
     creative::{self, Creative},
     dom,
+    monitor::Monitor,
     viewport::Viewport,
 };
 
@@ -37,18 +38,21 @@ pub fn start() {
         if event.ctrl_key() || event.alt_key() || event.meta_key() {
             return;
         }
-        if let Some(target) = event
-            .target()
-            .and_then(|target| target.dyn_into::<web_sys::Element>().ok())
-            && target
-                .closest("input,select,textarea,button,[contenteditable]")
+        let key = event.key();
+        if key != "Escape"
+            && let Some(target) = event
+                .target()
+                .and_then(|target| target.dyn_into::<web_sys::Element>().ok())
+            && (target
+                .closest("input,select,textarea,[contenteditable]")
                 .ok()
                 .flatten()
                 .is_some()
+                || (key == " " && target.closest("button,summary,a").ok().flatten().is_some()))
         {
             return;
         }
-        match event.key().as_str() {
+        match key.as_str() {
             "f" | "F" => fullscreen(),
             "h" | "H" => cinema(),
             " " => audio::toggle_transport(),
@@ -66,6 +70,7 @@ pub fn start() {
         }
         event.prevent_default();
     });
+    let monitor = Monitor::new();
     let mut previous = None::<f64>;
     let mut last_report = 0.0;
     let mut last_audio = 0.0;
@@ -73,10 +78,6 @@ pub fn start() {
     let mut elapsed = 0.0_f32;
     let mut frames = 0_u32;
     let mut resolution = (0, 0);
-    let reduced = dom::window()
-        .match_media("(prefers-reduced-motion: reduce)")
-        .ok()
-        .flatten();
     let mut frame = Frame::new();
     animate(move |timestamp| {
         let dt = previous
@@ -90,7 +91,8 @@ pub fn start() {
         let scale = dom::window().device_pixel_ratio().clamp(1.0, 2.0);
         let w = (stage.client_width() as f64 * scale).max(1.0) as u32;
         let h = (stage.client_height() as f64 * scale).max(1.0) as u32;
-        if timestamp - last_audio >= 200.0 {
+        let report_signal = timestamp - last_audio >= 150.0;
+        if report_signal {
             audio.configure(match dom::select("fft-size").value().as_str() {
                 "1024" => FftSize::Small,
                 "4096" => FftSize::Large,
@@ -101,6 +103,9 @@ pub fn start() {
             last_audio = timestamp;
         }
         let features = audio.update(dt as f32 * 0.001);
+        if report_signal {
+            monitor.update(features);
+        }
         let p = pointer.get();
         let (controls, seed) = creative.borrow_mut().modulate(Signals {
             audio: features,
@@ -108,8 +113,12 @@ pub fn start() {
             time: elapsed,
             dt: dt as f32 * 0.001,
         });
-        let motion = if reduced.as_ref().is_some_and(|query| query.matches()) {
-            0.0
+        let motion = if monitor.reduced() {
+            if scene.get() == SceneId::Fluidity {
+                controls.motion.min(0.10)
+            } else {
+                0.0
+            }
         } else {
             controls.motion
         };
@@ -140,6 +149,12 @@ pub fn start() {
         };
         frame.colors = [color(controls.gradient.start), color(controls.gradient.end)];
         Creative::set_audio_sensitivity(&mut frame, features, controls.sensitivity);
+        if monitor.low_flash() {
+            frame.post[3] = 1.0;
+            frame.post[0] = frame.post[0].min(0.40);
+            frame.post[2] = frame.post[2].min(0.55);
+            frame.levels[2] *= 0.20;
+        }
         let (w, h) = Viewport::draw(&viewport, &frame, w, h);
         if (w, h) != resolution {
             resolution = (w, h);
@@ -163,7 +178,20 @@ fn bind_scenes() -> Rc<Cell<SceneId>> {
         let scene = scene.clone();
         let selector = format!("[data-scene='{index}']");
         if let Ok(Some(button)) = dom::document().query_selector(&selector) {
-            dom::listen::<Event>(&button, "click", move |_| select_scene(&scene, index));
+            dom::listen::<Event>(&button, "click", move |_| {
+                select_scene(&scene, index);
+                if mobile() {
+                    let _ = dom::element("studio")
+                        .class_list()
+                        .remove_1("mobile-library");
+                    refresh_panels();
+                    if let Ok(toggle) =
+                        dom::element("toggle-library").dyn_into::<web_sys::HtmlElement>()
+                    {
+                        let _ = toggle.focus();
+                    }
+                }
+            });
         }
     }
     scene
@@ -175,6 +203,7 @@ pub(crate) fn select_scene(scene: &Cell<SceneId>, index: usize) {
         return;
     }
     dom::text("scene-name", selected.name());
+    dom::text("top-scene", selected.name());
     dom::text("scene-detail", selected.description());
     for (i, _) in SceneId::ALL.iter().enumerate() {
         let selector = format!("[data-scene='{i}']");

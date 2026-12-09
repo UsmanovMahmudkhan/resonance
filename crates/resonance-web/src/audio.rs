@@ -182,6 +182,7 @@ pub fn bind() {
     dom::click("demo-source", start_demo);
     dom::click("silent-preview", || {
         stop();
+        let _ = dom::element("viewport").set_attribute("data-silent-choice", "true");
         refresh();
         dom::text("message", "Silent preview");
     });
@@ -282,7 +283,10 @@ pub fn refresh() {
     let _ = play.set_attribute("aria-label", label);
     let _ = dom::element("stage-actions")
         .class_list()
-        .toggle_with_force("dormant", !silent);
+        .toggle_with_force(
+            "dormant",
+            !silent || dom::element("viewport").has_attribute("data-silent-choice"),
+        );
     let range = dom::input("seek");
     range.set_disabled(duration <= 0.0);
     range.set_max(&duration.to_string());
