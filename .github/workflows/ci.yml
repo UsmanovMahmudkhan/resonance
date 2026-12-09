@@ -11,17 +11,59 @@ jobs:
   verify:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git/db
+            target
+          key: cargo-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
       - run: bash scripts/bootstrap.sh
       - run: cargo fmt --all -- --check
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace
+      - run: cargo check --locked -p resonance-web --target wasm32-unknown-unknown
       - run: cargo clippy --locked --workspace --target wasm32-unknown-unknown -- -D warnings
-      - run: trunk build --release
+      - run: bash scripts/build-netlify.sh
       - run: npm ci
       - run: npx playwright install chromium --with-deps
       - run: npm test
+      - name: Report production bundle sizes
+        run: |
+          du -h dist/*
+          find dist -type f -name '*.wasm' -exec wc -c {} \;
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: resonance-web
+          path: dist/
+          retention-days: 14
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: failure()
+        with:
+          name: browser-test-results
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - run: npm audit --audit-level=high
+      - name: Verify and run Cargo Audit 0.23.0
+        run: |
+          set -euo pipefail
+          audit_dir="$(mktemp -d)"
+          curl -fsSL --retry 3 'https://github.com/rustsec/rustsec/releases/download/cargo-audit/v0.23.0/cargo-audit-x86_64-unknown-linux-gnu-v0.23.0.tgz' -o "$audit_dir/cargo-audit.tgz"
+          printf 'b77993532b253fcbf550996d7716465ec3d734d4e74e7f87bfb65a19add0fb59  %s\n' "$audit_dir/cargo-audit.tgz" | sha256sum --check
+          tar -xzf "$audit_dir/cargo-audit.tgz" -C "$audit_dir"
+          audit_bin="$(find "$audit_dir" -type f -name cargo-audit -print -quit)"
+          test -x "$audit_bin"
+          "$audit_bin" audit

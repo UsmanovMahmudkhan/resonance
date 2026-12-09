@@ -68,13 +68,13 @@ impl Fluid {
         });
         let compute_pipeline_layout = device.create_pipeline_layout(&PipelineLayoutDescriptor {
             label: Some("Fluid compute layout"),
-            bind_group_layouts: &[frame, &compute_layout],
-            push_constant_ranges: &[],
+            bind_group_layouts: &[Some(frame), Some(&compute_layout)],
+            immediate_size: 0,
         });
         let display_layout = device.create_pipeline_layout(&PipelineLayoutDescriptor {
             label: Some("Fluid display layout"),
-            bind_group_layouts: &[frame, &render_layout],
-            push_constant_ranges: &[],
+            bind_group_layouts: &[Some(frame), Some(&render_layout)],
+            immediate_size: 0,
         });
         let fluid = device.create_shader_module(ShaderModuleDescriptor {
             label: Some("Fluid simulation"),

@@ -56,6 +56,10 @@ impl Viewport {
         viewport
     }
 
+    pub fn scene_gpu_ms(&self) -> Option<f64> {
+        self.gpu.as_ref().and_then(Gpu::scene_gpu_ms)
+    }
+
     pub fn lifecycle(&self) -> Option<EngineState> {
         if self.pending {
             if self.retries > 0 {
@@ -80,7 +84,7 @@ impl Viewport {
         let gl_lost = std::mem::take(&mut view.gl_lost);
         let mut reconnect = None;
         if let Some(gpu) = &mut view.gpu {
-            if !gl_lost && gpu.render(frame, width, height).is_ok() {
+            if !gl_lost && gpu.render(frame, width, height) {
                 return gpu.resolution();
             }
             let tier = gpu.tier;
@@ -177,6 +181,7 @@ fn connect(viewport: &Rc<RefCell<Viewport>>, tier: Tier) {
                     gpu.canvas.set_hidden(false);
                     view.gpu = Some(gpu);
                     view.pending = false;
+                    let _ = stage.remove_attribute("data-renderer-error");
                     update_badge(&view);
                     return;
                 }

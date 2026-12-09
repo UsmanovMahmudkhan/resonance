@@ -65,8 +65,8 @@ impl RenderGraph {
         });
         let pipeline_layout = device.create_pipeline_layout(&PipelineLayoutDescriptor {
             label: Some("Post-process layout"),
-            bind_group_layouts: &[frame, &layout],
-            push_constant_ranges: &[],
+            bind_group_layouts: &[Some(frame), Some(&layout)],
+            immediate_size: 0,
         });
         let module = device.create_shader_module(ShaderModuleDescriptor {
             label: Some("Bloom, feedback, and tone mapping"),
@@ -263,6 +263,7 @@ fn texture(device: &Device, label: &str, width: u32, height: u32) -> TextureView
 fn attachment(view: &TextureView) -> RenderPassColorAttachment<'_> {
     RenderPassColorAttachment {
         view,
+        depth_slice: None,
         resolve_target: None,
         ops: Operations {
             load: LoadOp::Clear(Color::BLACK),

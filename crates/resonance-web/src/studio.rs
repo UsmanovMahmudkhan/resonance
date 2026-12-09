@@ -44,6 +44,7 @@ pub fn studio() -> impl IntoView {
                             <button id="display-source" class="tool-button">"Tab audio"</button>
                         </div>
                         <input id="audio-file" type="file" accept="audio/*,.flac,.ogg,.aac" aria-label="Local audio file" hidden />
+                        <label class="mobile-volume" for="mobile-volume">"Volume"<input id="mobile-volume" type="range" min="0" max="100" value="75" /></label>
                         <p class="helper">"Drop audio in the viewport. Files stay on this device."</p>
                     </section>
                     <section class="settings preset-settings">
@@ -156,6 +157,7 @@ pub fn studio() -> impl IntoView {
                                 <div><dt>"Active profile"</dt><dd id="perf-quality">"Auto · Balanced"</dd></div>
                                 <div><dt>"Frame time"</dt><dd id="perf-frame">"—"</dd></div>
                                 <div><dt>"CPU update"</dt><dd id="perf-cpu">"—"</dd></div>
+                                <div><dt>"GPU viewport pass"</dt><dd id="perf-gpu">"—"</dd></div>
                                 <div><dt>"Scene detail"</dt><dd id="perf-count">"—"</dd></div>
                             </dl>
                         </details>

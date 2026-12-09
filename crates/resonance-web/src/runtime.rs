@@ -84,6 +84,13 @@ pub fn start() {
     let mut frame = Frame::new();
     let mut quality = StudioQuality::new();
     let dpr = dom::window();
+    let frozen = dpr
+        .location()
+        .search()
+        .unwrap_or_default()
+        .trim_start_matches('?')
+        .split('&')
+        .any(|part| part == "freeze=1");
     let performance = dpr.performance();
     let document = dom::document();
     let fft = dom::select("fft-size");
@@ -155,7 +162,11 @@ pub fn start() {
         } else {
             controls.motion
         };
-        frame.clock = [elapsed, dt as f32 * 0.001, playback, 0.0];
+        frame.clock = if frozen {
+            [3.25, 0.0, playback, 0.0]
+        } else {
+            [elapsed, dt as f32 * 0.001, playback, 0.0]
+        };
         frame.view = [
             w as f32,
             h as f32,
@@ -223,7 +234,12 @@ pub fn start() {
                 &format!("{:.0} FPS", f64::from(frames) * 1000.0 / interval),
             );
             let sample_size = f64::from(frames.max(1));
-            quality.report(raw_frame_ms / sample_size, cpu_ms / sample_size, count);
+            quality.report(
+                raw_frame_ms / sample_size,
+                cpu_ms / sample_size,
+                viewport.borrow().scene_gpu_ms(),
+                count,
+            );
             let _ = stage.set_attribute("data-frame-ms", &(raw_frame_ms / sample_size).to_string());
             last_report = timestamp;
             frames = 0;

@@ -1,3 +1,4 @@
+import { writeFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 
 function wave() {
@@ -64,4 +65,31 @@ test('Rust FFT features update from browser PCM', async ({ page }) => {
   await expect(page.locator('#audio-peak')).not.toHaveText('0.00');
   await page.locator('#fft-size').selectOption('4096');
   await expect(page.locator('#audio-centroid')).not.toHaveText('0 Hz');
+});
+
+test('a permission-granted microphone feeds PCM and releases its tracks', async ({ playwright, baseURL }, testInfo) => {
+  const audio = testInfo.outputPath('original-tone.wav');
+  await writeFile(audio, wave());
+  const browser = await playwright.chromium.launch({
+    channel:'chromium', args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream',
+      '--use-file-for-fake-audio-capture=' + audio],
+  });
+  try {
+    const page = await browser.newPage({ permissions:['microphone'] });
+    await page.addInitScript(() => {
+      const open = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+      navigator.mediaDevices.getUserMedia = async (...args) => {
+        const stream = await open(...args);
+        globalThis.testMicTracks = stream.getTracks();
+        return stream;
+      };
+    });
+    await page.goto(baseURL + '/?renderer=canvas');
+    await page.getByRole('button',{name:'Mic',exact:true}).click();
+    await expect(page.locator('#track-name')).toHaveText('Microphone');
+    await expect(page.locator('#audio-peak')).not.toHaveText('0.00');
+    await page.getByRole('button',{name:'Stop capture'}).click();
+    await expect(page.locator('#track-name')).toHaveText('Silent preview');
+    expect(await page.evaluate(() => globalThis.testMicTracks.map(track => track.readyState))).toEqual(['ended']);
+  } finally { await browser.close(); }
 });
