@@ -87,6 +87,16 @@ pub fn studio() -> impl IntoView {
                         <label for="scene-count"><span id="count-label">"Particles"</span><output id="scene-count-value">"10000"</output></label>
                         <input id="scene-count" type="range" min="1000" max="32000" step="1000" value="10000" />
                     </section>
+                    <section class="settings post-settings">
+                        <h3>"Post-processing"</h3>
+                        <label for="bloom">"Bloom"<output id="bloom-value">"35%"</output></label>
+                        <input id="bloom" type="range" min="0" max="100" value="35" />
+                        <label for="trails">"Trails"<output id="trails-value">"25%"</output></label>
+                        <input id="trails" type="range" min="0" max="100" value="25" />
+                        <label for="exposure">"Exposure"<output id="exposure-value">"40%"</output></label>
+                        <input id="exposure" type="range" min="0" max="100" value="40" />
+                        <p class="helper" id="post-help">"Full effects require WebGPU."</p>
+                    </section>
                     <section class="settings signal-settings">
                         <h3>"Audio analysis"</h3>
                         <label for="fft-size">"FFT window"<select id="fft-size"><option>"1024"</option><option selected>"2048"</option><option>"4096"</option></select></label>

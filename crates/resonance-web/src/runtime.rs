@@ -14,11 +14,14 @@ use crate::{audio, dom, viewport::Viewport};
 pub fn start() {
     let viewport = Viewport::new();
     let stage = dom::element("viewport");
-    let controls = Rc::new([Cell::new(0.65_f32), Cell::new(0.5), Cell::new(0.0)]);
+    let controls = Rc::new([0.65_f32, 0.5, 0.0, 0.35, 0.25, 0.4].map(Cell::new));
     for (index, (id, scale, suffix)) in [
         ("intensity", 0.01, "%"),
         ("motion", 0.01, "%"),
         ("hue", 1.0, "°"),
+        ("bloom", 0.01, "%"),
+        ("trails", 0.01, "%"),
+        ("exposure", 0.01, "%"),
     ]
     .into_iter()
     .enumerate()
@@ -124,7 +127,8 @@ pub fn start() {
             .parse::<f32>()
             .unwrap_or(0.0);
         frame.scene[1] = dom::input("scene-count").value_as_number() as f32;
-        frame.post[1] = 0.55;
+        frame.post = [controls[3].get(), controls[4].get(), controls[5].get(), 0.0];
+        frame.scene[3] = 3.0;
         frame.settings = [
             controls[0].get(),
             motion,

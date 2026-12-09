@@ -1,4 +1,5 @@
 mod particles;
+mod post;
 
 use particles::{MAX_PARTICLES, ParticlePipeline};
 use std::borrow::Cow;
@@ -47,6 +48,7 @@ pub struct Gpu {
     pipeline: RenderPipeline,
     lost: Arc<AtomicBool>,
     particles: Option<ParticlePipeline>,
+    graph: Option<post::RenderGraph>,
 }
 
 impl Gpu {
@@ -132,15 +134,17 @@ impl Gpu {
             label: Some("Viewport WGSL"),
             source: ShaderSource::Wgsl(Cow::Borrowed(FRAME_SHADER)),
         });
-        let pipeline = fullscreen_pipeline(
-            &device,
-            &pipeline_layout,
-            &shader,
-            "viewport",
-            config.format,
-        );
+        let graph =
+            (tier == Tier::WebGpu).then(|| post::RenderGraph::new(&device, &layout, config.format));
+        let scene_format = if graph.is_some() {
+            post::FORMAT
+        } else {
+            config.format
+        };
+        let pipeline =
+            fullscreen_pipeline(&device, &pipeline_layout, &shader, "viewport", scene_format);
         let particles = (tier == Tier::WebGpu)
-            .then(|| ParticlePipeline::create(&device, &layout, config.format));
+            .then(|| ParticlePipeline::create(&device, &layout, scene_format));
         if let Some(error) = device.pop_error_scope().await {
             return Err(error.to_string());
         }
@@ -157,6 +161,7 @@ impl Gpu {
             pipeline,
             lost,
             particles,
+            graph,
         })
     }
 
@@ -196,6 +201,19 @@ impl Gpu {
             .create_command_encoder(&CommandEncoderDescriptor {
                 label: Some("RESONANCE frame"),
             });
+        if let Some(graph) = &mut self.graph {
+            graph.resize(
+                &self.device,
+                width,
+                height,
+                (frame.scene[3] as u32).clamp(2, 6),
+            );
+        }
+        let scene_view = self
+            .graph
+            .as_ref()
+            .and_then(post::RenderGraph::scene_target)
+            .unwrap_or(&view);
         let count = (frame.scene[1] as u32).clamp(128, MAX_PARTICLES);
         let particles = self.particles.as_mut().filter(|_| frame.view[3] == 0.0);
         if let Some(particles) = particles {
@@ -212,7 +230,7 @@ impl Gpu {
             let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
                 label: Some("Viewport"),
                 color_attachments: &[Some(RenderPassColorAttachment {
-                    view: &view,
+                    view: scene_view,
                     resolve_target: None,
                     ops: Operations {
                         load: LoadOp::Clear(Color::BLACK),
@@ -229,6 +247,9 @@ impl Gpu {
             {
                 particles.draw(&mut pass, count);
             }
+        }
+        if let Some(graph) = &mut self.graph {
+            graph.execute(&mut encoder, frame, &self.binding, &view);
         }
         self.queue.submit([encoder.finish()]);
         target.present();

@@ -18,6 +18,12 @@ pub const PARTICLE_SHADER: &str = concat!(
     include_str!("../../../shaders/compute/particles.wgsl")
 );
 
+pub const POST_SHADER: &str = concat!(
+    include_str!("../../../shaders/common/frame.wgsl"),
+    "\n",
+    include_str!("../../../shaders/postprocess/post.wgsl")
+);
+
 #[repr(C, align(16))]
 #[derive(Clone, Copy, Pod, Zeroable)]
 pub struct Frame {
@@ -81,6 +87,11 @@ mod tests {
     #[test]
     fn particle_shader_validates() {
         validate(PARTICLE_SHADER);
+    }
+
+    #[test]
+    fn post_shader_validates() {
+        validate(POST_SHADER);
     }
 
     #[test]
