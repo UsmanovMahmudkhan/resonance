@@ -1,6 +1,6 @@
 use leptos::prelude::*;
 
-const SCENES: [(&str, &str, &str); 8] = [
+const SCENES: [(&str, &str, &str); resonance_scenes::SceneId::ALL.len()] = [
     ("Singularity", "Gravity & particles", "orbit"),
     ("Spectrum", "Frequency & waveform", "spectrum"),
     ("Fluidity", "Dye & motion", "fluid"),
@@ -9,6 +9,7 @@ const SCENES: [(&str, &str, &str); 8] = [
     ("Synapse", "Reactive networks", "network"),
     ("Morphosis", "Shifting sculpture", "morph"),
     ("Aurora", "Atmospheric light", "aurora"),
+    ("Fractal Bloom", "Recursive filaments", "fractal"),
 ];
 
 pub fn studio() -> impl IntoView {
@@ -34,6 +35,13 @@ pub fn studio() -> impl IntoView {
                         </button>
                     }).collect_view()}
                 </nav>
+                <label class="scene-cycle" for="scene-cycle">"Advance scenes"
+                    <select id="scene-cycle">
+                        <option value="0">"Off"</option>
+                        <option value="8">"Every 8 beats"</option>
+                        <option value="16">"Every 16 beats"</option>
+                    </select>
+                </label>
                 <div class="rail-end" id="library-tools">
                     <section class="settings source-settings">
                         <h3>"Audio input"</h3>
@@ -42,6 +50,15 @@ pub fn studio() -> impl IntoView {
                             <button id="local-source" class="tool-button">"Open file"</button>
                             <button id="mic-source" class="tool-button">"Mic"</button>
                             <button id="display-source" class="tool-button">"Tab audio"</button>
+                        </div>
+                        <div class="synth-controls">
+                            <select id="synth-voice" aria-label="Synth voice">
+                                <option value="ensemble">"Synth ensemble"</option>
+                                <option value="sub">"Sub bass"</option>
+                                <option value="glass">"Glass bells"</option>
+                                <option value="reed">"Pulse reed"</option>
+                            </select>
+                            <button id="synth-source" class="tool-button">"Play synth"</button>
                         </div>
                         <input id="audio-file" type="file" accept="audio/*,.flac,.ogg,.aac" aria-label="Local audio file" hidden />
                         <label class="mobile-volume" for="mobile-volume">"Volume"<input id="mobile-volume" type="range" min="0" max="100" value="75" /></label>
@@ -90,6 +107,7 @@ pub fn studio() -> impl IntoView {
                         <p id="scene-detail">"A particle field in orbit around a central attractor."</p>
                         <div id="stage-actions" class="action-row">
                             <button id="start-demo" class="primary">"▶  Start Experience"</button>
+                            <button id="open-audio" class="tool-button">"Open audio"</button>
                             <button id="silent-preview" class="tool-button">"Silent preview"</button>
                         </div>
                     </div>

@@ -7,17 +7,19 @@ use resonance_core::EngineState;
 use resonance_dsp::{
     analyzer::{Analyzer, FftSize},
     features::AudioFeatures,
+    synth::{self, Voice},
 };
 
 use crate::dom;
 
 #[wasm_bindgen(raw_module = "/audio.js")]
 extern "C" {
-    #[wasm_bindgen(js_name = prepareDemo)]
-    fn prepare_demo() -> Promise;
+    #[wasm_bindgen(js_name = prepareLoop)]
+    fn prepare_loop() -> Promise;
     #[wasm_bindgen(js_name = loadFile)]
     fn load_file(file: File) -> Promise;
-    fn demo(ticket: u32, samples: &Float32Array) -> Promise;
+    #[wasm_bindgen(js_name = playLoop)]
+    fn play_loop(ticket: u32, name: &str, kind: &str, samples: &Float32Array) -> Promise;
     fn capture(display: bool) -> Promise;
     fn stop();
     fn toggle() -> Promise;
@@ -44,6 +46,7 @@ pub struct Audio {
     block: [f32; 1024],
     rate: f32,
     source_revision: u32,
+    analysis_revision: u32,
     size: FftSize,
     pub status: &'static str,
 }
@@ -59,6 +62,7 @@ impl Audio {
             block: [0.0; 1024],
             rate: 48_000.0,
             source_revision: 0,
+            analysis_revision: 0,
             size,
             status: "Idle",
         }
@@ -70,20 +74,23 @@ impl Audio {
             self.samples.resize(size.samples(), 0.0);
             self.analyser_transfer = Float32Array::new_with_length(size.samples() as u32);
             self.analyzer = Analyzer::new(size, self.rate);
+            self.analysis_revision = self.analysis_revision.wrapping_add(1);
         }
     }
 
-    pub fn update(&mut self, dt: f32) -> &AudioFeatures {
+    pub fn update(&mut self, dt: f32) -> (&AudioFeatures, u32) {
         let status = sample_status();
         let rate = status.abs();
         if rate > 0.0 && rate != self.rate {
             self.rate = rate;
             self.analyzer = Analyzer::new(self.size, rate);
+            self.analysis_revision = self.analysis_revision.wrapping_add(1);
         }
         let revision = source_revision();
         if revision != self.source_revision {
             self.source_revision = revision;
             self.analyzer.reset();
+            self.analysis_revision = self.analysis_revision.wrapping_add(1);
         }
         if status > 0.0 {
             self.status = "AudioWorklet";
@@ -104,7 +111,7 @@ impl Audio {
             }
             self.analyzer.analyze(&self.samples, dt);
         }
-        self.analyzer.features()
+        (self.analyzer.features(), self.analysis_revision)
     }
 
     pub fn report(&self) {
@@ -157,18 +164,35 @@ fn report_error(error: JsValue) {
 }
 
 fn start_demo() {
+    start_loop(None);
+}
+
+fn start_loop(voice: Option<Voice>) {
     dom::text("message", "Preparing procedural audio…");
-    let activation = prepare_demo();
+    let activation = prepare_loop();
     spawn_local(async move {
         match JsFuture::from(activation).await {
             Ok(value) => {
                 let values = Array::from(&value);
                 let ticket = values.get(0).as_f64().unwrap_or_default() as u32;
                 let rate = values.get(1).as_f64().unwrap_or(48_000.0) as u32;
-                let samples = resonance_dsp::demo::afterimage(rate);
+                let (name, kind, samples, message) = match voice {
+                    Some(voice) => (
+                        voice.name(),
+                        "synth",
+                        synth::phrase(voice, rate),
+                        "Synth playing",
+                    ),
+                    None => (
+                        "Afterimage",
+                        "demo",
+                        resonance_dsp::demo::afterimage(rate),
+                        "Procedural demo playing",
+                    ),
+                };
                 run(
-                    demo(ticket, &Float32Array::from(samples.as_slice())),
-                    "Procedural demo playing",
+                    play_loop(ticket, name, kind, &Float32Array::from(samples.as_slice())),
+                    message,
                 );
             }
             Err(error) => report_error(error),
@@ -187,6 +211,15 @@ pub fn toggle_transport() {
 pub fn bind() {
     dom::click("start-demo", start_demo);
     dom::click("demo-source", start_demo);
+    dom::click("synth-source", || {
+        let voice = match dom::select("synth-voice").value().as_str() {
+            "sub" => Voice::Sub,
+            "glass" => Voice::Glass,
+            "reed" => Voice::Reed,
+            _ => Voice::Ensemble,
+        };
+        start_loop(Some(voice));
+    });
     dom::click("silent-preview", || {
         stop();
         let _ = dom::element("viewport").set_attribute("data-silent-choice", "true");
@@ -194,7 +227,9 @@ pub fn bind() {
         dom::text("message", "Silent preview");
     });
     dom::click("play", toggle_transport);
-    dom::click("local-source", || dom::input("audio-file").click());
+    for id in ["local-source", "open-audio"] {
+        dom::click(id, || dom::input("audio-file").click());
+    }
     dom::click("mic-source", || {
         dom::text("message", "Waiting for microphone permission…");
         run(capture(false), "Microphone active");
@@ -271,6 +306,7 @@ pub fn refresh() -> (EngineState, f32) {
         match kind.as_string().as_deref() {
             Some("file") => "LOCAL FILE",
             Some("demo") => "PROCEDURAL DEMO",
+            Some("synth") => "SYNTHESIZER",
             Some("microphone") => "MICROPHONE",
             Some("display") => "DISPLAY AUDIO",
             _ => "LOCAL SESSION",

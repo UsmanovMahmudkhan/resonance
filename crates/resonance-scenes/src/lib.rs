@@ -1,3 +1,4 @@
+pub mod cycle;
 pub mod network;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -13,10 +14,11 @@ pub enum SceneId {
     Synapse,
     Morphosis,
     Aurora,
+    FractalBloom,
 }
 
 impl SceneId {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Singularity,
         Self::Spectrum,
         Self::Fluidity,
@@ -25,6 +27,7 @@ impl SceneId {
         Self::Synapse,
         Self::Morphosis,
         Self::Aurora,
+        Self::FractalBloom,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -37,6 +40,7 @@ impl SceneId {
             Self::Synapse => "Synapse",
             Self::Morphosis => "Morphosis",
             Self::Aurora => "Aurora",
+            Self::FractalBloom => "Fractal Bloom",
         }
     }
 
@@ -50,6 +54,7 @@ impl SceneId {
             Self::Synapse => "Pulses travel through an evolving network.",
             Self::Morphosis => "An iridescent sculpture reshaped by sound.",
             Self::Aurora => "Ribbons of light drift through a layered atmosphere.",
+            Self::FractalBloom => "Audio bends a field of recursive filaments.",
         }
     }
 }
@@ -140,6 +145,15 @@ impl SceneId {
                     8,
                     "Turbulence",
                     0.43,
+                ),
+                Self::FractalBloom => (
+                    "Fractal form",
+                    ["Julia", "Folded"],
+                    "Iterations",
+                    [8, 36, 1],
+                    20,
+                    "Zoom",
+                    0.42,
                 ),
             };
         SceneControls {

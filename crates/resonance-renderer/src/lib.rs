@@ -11,6 +11,8 @@ pub const FRAME_SHADER: &str = concat!(
     "\n",
     include_str!("../../../shaders/scenes/advanced.wgsl"),
     "\n",
+    include_str!("../../../shaders/scenes/fractal.wgsl"),
+    "\n",
     include_str!("../../../shaders/scenes/viewport.wgsl")
 );
 

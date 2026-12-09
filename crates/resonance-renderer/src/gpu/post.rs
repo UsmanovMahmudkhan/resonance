@@ -7,6 +7,14 @@ use super::fullscreen_pipeline;
 
 pub const FORMAT: TextureFormat = TextureFormat::Rgba16Float;
 
+pub(super) fn uses_feedback(frame: &Frame) -> bool {
+    use resonance_scenes::SceneId;
+    let scene = frame.view[3] as u8;
+    frame.post[1] > 0.01
+        && frame.post[3] < 0.5
+        && (scene == SceneId::Singularity as u8 || scene == SceneId::FractalBloom as u8)
+}
+
 pub struct RenderGraph {
     layout: BindGroupLayout,
     sampler: Sampler,
@@ -204,9 +212,8 @@ impl RenderGraph {
             );
         }
         let scene = frame.view[3] as u32;
-        let use_feedback = frame.post[1] > 0.01 && frame.post[3] < 0.5 && scene == 0;
         let mut composite = 0;
-        if use_feedback {
+        if uses_feedback(frame) {
             if self.last_scene != scene || !self.history_valid {
                 for view in &targets.history {
                     encoder.begin_render_pass(&RenderPassDescriptor {

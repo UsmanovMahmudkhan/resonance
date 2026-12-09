@@ -9,7 +9,7 @@ use resonance_dsp::analyzer::FftSize;
 
 use resonance_presets::modulation::Signals;
 use resonance_renderer::Frame;
-use resonance_scenes::SceneId;
+use resonance_scenes::{SceneId, cycle::SceneCycle};
 
 use crate::{
     audio, capture,
@@ -60,8 +60,14 @@ pub fn start() {
             "h" | "H" => cinema(),
             " " => audio::toggle_transport(),
             "r" | "R" => creative_key.borrow_mut().randomize(),
-            "ArrowLeft" => select_scene(&scene_key, (scene_key.get() as usize + 7) % 8),
-            "ArrowRight" => select_scene(&scene_key, (scene_key.get() as usize + 1) % 8),
+            "ArrowLeft" => {
+                let count = SceneId::ALL.len();
+                select_scene(&scene_key, (scene_key.get() as usize + count - 1) % count);
+            }
+            "ArrowRight" => select_scene(
+                &scene_key,
+                (scene_key.get() as usize + 1) % SceneId::ALL.len(),
+            ),
             "Escape" => {
                 let classes = dom::element("studio").class_list();
                 for class in ["mobile-inspector", "mobile-library", "cinema"] {
@@ -94,6 +100,13 @@ pub fn start() {
     let performance = dpr.performance();
     let document = dom::document();
     let fft = dom::select("fft-size");
+    let cycle = dom::select("scene-cycle");
+    let interval = Rc::new(Cell::new(0));
+    let cycle_interval = interval.clone();
+    dom::listen::<Event>(&cycle.clone(), "change", move |_| {
+        cycle_interval.set(cycle.value().parse::<u32>().unwrap_or_default());
+    });
+    let mut scene_cycle = SceneCycle::default();
     let mut recording = false;
     let mut playback = 0.0;
     let mut cpu_ms = 0.0;
@@ -142,7 +155,15 @@ pub fn start() {
             let _ = stage.set_attribute("data-engine", lifecycle.label());
             last_audio = timestamp;
         }
-        let features = audio.update(dt as f32 * 0.001);
+        let (features, analysis_revision) = audio.update(dt as f32 * 0.001);
+        if let Some(next) = scene_cycle.update(
+            scene.get(),
+            interval.get(),
+            analysis_revision,
+            features.onset_count,
+        ) {
+            select_scene(&scene, next as usize);
+        }
         if report_signal {
             monitor.update(features);
         }
@@ -183,6 +204,7 @@ pub fn start() {
             SceneId::Infinity | SceneId::Morphosis => limits.ray_steps,
             SceneId::Synapse => limits.nodes,
             SceneId::Aurora => limits.ribbons,
+            SceneId::FractalBloom => limits.ray_steps / 2,
         });
         frame.scene = [
             u8::from(controls.mode) as f32,

@@ -62,6 +62,7 @@ impl BeatTracker {
         }
 
         result.onset = onset;
+        result.onset_count = result.onset_count.wrapping_add(u32::from(onset));
         result.beat = self.pulse;
         result.phase = match (self.last, self.period > 0.0) {
             (Some(last), true) => ((self.clock - last) as f32 / self.period).fract(),

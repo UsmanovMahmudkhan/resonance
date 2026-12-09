@@ -247,6 +247,11 @@ pub fn builtins() -> Vec<Preset> {
             ("Sun Dog", 0.79, 0.43, 0.69, 0.62, true, 0.44),
             ("Noctilucent", 0.29, 0.29, 0.48, 0.18, true, 0.23),
         ],
+        [
+            ("Glass Orchard", 0.09, 0.38, 0.76, 0.38, false, 0.43),
+            ("Carbon Lace", 0.58, 0.52, 0.70, 0.48, true, 0.30),
+            ("Pollen Drift", 0.84, 0.32, 0.66, 0.62, false, 0.48),
+        ],
     ];
     groups
         .into_iter()
@@ -290,7 +295,7 @@ mod tests {
     #[test]
     fn curated_library_covers_all_scenes_and_roundtrips() {
         let presets = builtins();
-        assert_eq!(presets.len(), 24);
+        assert_eq!(presets.len(), SceneId::ALL.len() * 3);
         for preset in presets {
             assert_eq!(
                 decode(&serde_json::to_string(&preset).unwrap()).unwrap(),

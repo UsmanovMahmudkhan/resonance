@@ -4,7 +4,10 @@ import { expect, test } from '@playwright/test';
 test('presets save locally, export, import, and open from a share link', async ({ page }) => {
   await page.goto('/?renderer=canvas');
   const library = page.getByRole('combobox', { name: 'Preset library' });
-  await expect(library.locator('option')).toHaveCount(25);
+  await expect(library.locator('option')).toHaveCount(28);
+  await library.selectOption({ label: 'Fractal Bloom · Carbon Lace' });
+  await expect(page.locator('#scene-name')).toHaveText('Fractal Bloom');
+  await expect(page.getByRole('combobox', { name: 'Fractal form' })).toHaveValue('1');
   await library.selectOption({ label: 'Aurora · Polar Veil' });
   await expect(page.locator('#scene-name')).toHaveText('Aurora');
   await page.getByRole('textbox', { name: 'Preset name' }).fill('Midnight test');

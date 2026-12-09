@@ -23,3 +23,13 @@ interval anchors a cluster of up to eight intervals, weighted by recency.
 Tempo stays unknown until the cluster has adequate support, and the tracker
 resets after prolonged absence of onsets. This is an onset-based estimate and
 can report a rhythmic subdivision for some material.
+
+The built-in synth generates an eight-second phrase in Rust at the active
+audio context's sample rate. Sub bass uses additive harmonics, Glass bells
+uses phase modulation, and Pulse reed combines odd harmonics. Each voice
+can play alone or in the ensemble. All four choices use the same looping
+transport, analysis, recording, and playback paths as the demo.
+
+Scene cycling counts detected onsets from the active source. The count survives
+multiple PCM blocks per animation frame. Changing the source, FFT size, cycle
+interval, or current scene starts a fresh count. The cycle is off by default.

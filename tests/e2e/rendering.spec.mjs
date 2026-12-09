@@ -25,9 +25,9 @@ test('WebGL2 compatibility pipeline renders when the adapter is available', asyn
   await expect(page.locator('#visual-gpu')).toBeVisible();
 });
 
-const scenes = ['Singularity','Spectrum','Fluidity','Horizon','Infinity','Synapse','Morphosis','Aurora'];
+const scenes = ['Singularity','Spectrum','Fluidity','Horizon','Infinity','Synapse','Morphosis','Aurora','Fractal Bloom'];
 
-test('all eight Canvas scenes draw structurally distinct frames', async ({ page }) => {
+test('all nine Canvas scenes draw structurally distinct frames', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/?renderer=canvas');
   await expect(page.locator('#resolution')).toHaveText(/\d+ × \d+/);
@@ -65,6 +65,10 @@ test('all WebGPU scenes submit rendered frames without validation errors', async
     await expect(page.locator('#scene-name')).toHaveText(scene);
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   }
+  await page.getByRole('combobox', { name: 'Fractal form' }).selectOption('1');
+  await page.getByText('Comfort settings', { exact: true }).click();
+  await page.getByRole('checkbox', { name: 'Low flash' }).uncheck();
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await expect(page.locator('#visual-gpu')).toBeVisible();
   expect(errors).toEqual([]);
 });

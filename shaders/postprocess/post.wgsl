@@ -31,7 +31,15 @@ fn blur(uv: vec2f, direction: vec2f) -> vec4f {
 }
 
 @fragment fn history(input: Quad) -> @location(0) vec4f {
-    let previous = textureSampleLevel(secondary, sampler_linear, input.uv, 0.0).rgb;
+    var uv = input.uv;
+    if u32(frame.view.w) == 8u {
+        let aspect = vec2f(frame.view.x / max(frame.view.y, 1.0), 1.0);
+        let drift = frame.clock.y * frame.settings.y;
+        let angle = drift * mix(-0.32, 0.37, frame.scene.x);
+        let scale = 1.0 + drift * (0.12 + frame.low.y * 0.35);
+        uv = turn((uv - 0.5) * aspect, angle) * scale / aspect + 0.5;
+    }
+    let previous = textureSampleLevel(secondary, sampler_linear, uv, 0.0).rgb;
     let scene = primary_at(input.uv);
     let decay = exp(-frame.clock.y * (22.0 - frame.post.y * 17.0));
     return vec4f(max(scene, previous * decay), 1.0);

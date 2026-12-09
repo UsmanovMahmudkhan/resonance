@@ -52,6 +52,7 @@ fn ink_preview(p: vec2f) -> vec3f {
         case 5u: { art = violet(0.8) * exp(-dot(p,p) * 2.1) * 0.14; }
         case 6u: { art = sculpture(p); }
         case 7u: { art = aurora(p); }
+        case 8u: { art = fractal_field(p); }
         default: { art = orbit_field(p); }
     }
     return vec4f(base + stars + art, 1.0);
