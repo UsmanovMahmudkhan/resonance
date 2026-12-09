@@ -10,6 +10,7 @@ repository.workspace = true
 resonance-dsp = { path = "../resonance-dsp" }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
+resonance-renderer = { path = "../resonance-renderer" }
 leptos = { version = "=0.8.15", features = ["csr"] }
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
@@ -17,5 +18,5 @@ js-sys = "0.3"
 web-sys = { version = "0.3", features = [
   "DataTransfer", "DragEvent", "File", "FileList", "CanvasGradient", "CanvasRenderingContext2d", "Document", "DomTokenList",
   "Element", "Event", "EventTarget", "HtmlCanvasElement", "HtmlElement",
-  "HtmlInputElement", "HtmlSelectElement", "KeyboardEvent", "MediaQueryList", "Window",
+  "HtmlInputElement", "HtmlSelectElement", "KeyboardEvent", "Location", "MediaQueryList", "Window",
 ] }

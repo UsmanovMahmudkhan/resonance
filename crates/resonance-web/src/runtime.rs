@@ -2,25 +2,17 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use wasm_bindgen::{JsCast, closure::Closure};
-use web_sys::{CanvasRenderingContext2d, Event, HtmlCanvasElement, KeyboardEvent};
+use web_sys::{Event, KeyboardEvent};
 
 use resonance_dsp::analyzer::FftSize;
 
-use crate::{audio, dom, preview::Preview};
+use resonance_renderer::Frame;
+
+use crate::{audio, dom, viewport::Viewport};
 
 pub fn start() {
-    let canvas: HtmlCanvasElement = dom::element("visual").unchecked_into();
-    let Some(context) = canvas
-        .get_context("2d")
-        .ok()
-        .flatten()
-        .and_then(|context| context.dyn_into::<CanvasRenderingContext2d>().ok())
-    else {
-        dom::text("backend", "Unsupported");
-        dom::text("message", "This browser cannot create a canvas.");
-        return;
-    };
-    let mut preview = Preview::new(context);
+    let viewport = Viewport::new();
+    let stage = dom::element("viewport");
     let controls = Rc::new([Cell::new(0.65_f32), Cell::new(0.5), Cell::new(0.0)]);
     for (index, (id, scale, suffix)) in [
         ("intensity", 0.01, "%"),
@@ -77,7 +69,6 @@ pub fn start() {
         }
         event.prevent_default();
     });
-    dom::text("backend", "Canvas 2D");
     let mut previous = None::<f64>;
     let mut last_report = 0.0;
     let mut last_audio = 0.0;
@@ -89,6 +80,7 @@ pub fn start() {
         .match_media("(prefers-reduced-motion: reduce)")
         .ok()
         .flatten();
+    let mut frame = Frame::new();
     animate(move |timestamp| {
         let dt = previous
             .replace(timestamp)
@@ -99,9 +91,8 @@ pub fn start() {
         elapsed += dt as f32 * 0.001;
         frames += 1;
         let scale = dom::window().device_pixel_ratio().clamp(1.0, 2.0);
-        let w = (canvas.client_width() as f64 * scale).max(1.0) as u32;
-        let h = (canvas.client_height() as f64 * scale).max(1.0) as u32;
-        preview.resize(&canvas, w, h);
+        let w = (stage.client_width() as f64 * scale).max(1.0) as u32;
+        let h = (stage.client_height() as f64 * scale).max(1.0) as u32;
         let motion = if reduced.as_ref().is_some_and(|query| query.matches()) {
             0.0
         } else {
@@ -118,12 +109,11 @@ pub fn start() {
             last_audio = timestamp;
         }
         let features = audio.update(dt as f32 * 0.001);
-        preview.render(
-            elapsed,
-            (controls[0].get() + features.bands[1] * 0.6).min(1.5),
-            motion,
-            controls[2].get(),
-        );
+        frame.clock = [elapsed, dt as f32 * 0.001, 0.0, 0.0];
+        frame.view = [w as f32, h as f32, 48.0, 0.0];
+        frame.settings = [controls[0].get(), motion, controls[2].get() / 360.0, 0.0];
+        frame.set_audio(features);
+        let (w, h) = Viewport::draw(&viewport, &frame, w, h);
         if (w, h) != resolution {
             resolution = (w, h);
             dom::text("resolution", &format!("{w} × {h}"));

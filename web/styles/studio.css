@@ -178,3 +178,4 @@ select { max-width: 100%; background: #20202e; border: 1px solid #383447; border
 .tempo { display: grid; min-width: 72px; gap: 3px; color: var(--accent); white-space: nowrap; font: 10px var(--mono); }
 .tempo small { color: var(--soft); font-size: 8px; }
 @media (max-width: 570px) { .tempo { display: none; } }
+.viewport canvas[hidden] { display: none; }
