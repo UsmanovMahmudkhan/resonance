@@ -19,7 +19,31 @@ test('mobile controls open and close without horizontal overflow', async ({ page
   await expect(page.getByRole('heading', { name: 'Scene library' })).toBeVisible();
   await page.getByRole('button', { name: 'Close scene library' }).click();
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(toggle).toBeFocused();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});
+
+test('mobile drawers move keyboard focus inside and restore it when dismissed', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 780 });
+  await page.goto('/?renderer=canvas');
+  const library = page.getByRole('button', { name: 'Toggle scene library' });
+  const inspector = page.getByRole('button', { name: 'Toggle controls' });
+
+  await library.press('Enter');
+  await expect(page.getByRole('button', { name: 'Close scene library' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: /Singularity/ })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(library).toHaveAttribute('aria-expanded', 'false');
+  await expect(library).toBeFocused();
+
+  await inspector.press('Enter');
+  await expect(page.getByRole('button', { name: 'Close controls' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.locator('#intensity')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(inspector).toHaveAttribute('aria-expanded', 'false');
+  await expect(inspector).toBeFocused();
 });
 
 test('keyboard changes scenes and cinema while preserving form input', async ({ page }) => {

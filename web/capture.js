@@ -74,7 +74,7 @@ export async function record(format, profile, includeAudio) {
     }
     if (!recorder) throw new Error('The browser could not initialize a video encoder.');
     const recording = {
-      recorder, video, source, width: source.width, height: source.height, parts: [], bytes: 0, start: performance.now(), timer: null, reason: '',
+      recorder, video, source, dimensions: [source.width, source.height], parts: [], bytes: 0, start: performance.now(), timer: null, reason: '',
     };
     recorder.ondataavailable = ({ data }) => {
       if (!data.size) return;
@@ -121,11 +121,15 @@ function finish(current) {
   current.parts.length = 0;
 }
 
+export function recordingDimensions() {
+  return session?.dimensions;
+}
+
 export function recordingState() {
   const current = session;
   if (current && (!current.source.isConnected || current.source.hidden)) {
     stopRecording('Recording ended because the renderer changed.');
-  } else if (current && (current.source.width !== current.width || current.source.height !== current.height)) {
+  } else if (current && (current.source.width !== current.dimensions[0] || current.source.height !== current.dimensions[1])) {
     stopRecording('Recording ended because the canvas size changed.');
   }
   const message = outcome;

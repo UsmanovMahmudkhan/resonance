@@ -28,3 +28,10 @@ cross-browser test results and release checks remain open.
 - Repeat a local file from the transport. The control is available while a
   local file is selected, and the choice applies to subsequent files in the
   same session.
+
+## Recording and keyboard navigation
+
+- Video capture holds its starting canvas dimensions when the viewport or
+  render quality changes. The viewport can resize again once capture ends.
+- Mobile drawers move keyboard focus into the opened panel and return it to
+  the toggle when dismissed with Escape or the close button.

@@ -70,10 +70,14 @@ pub fn start() {
             ),
             "Escape" => {
                 let classes = dom::element("studio").class_list();
+                let drawer = open_drawer();
                 for class in ["mobile-inspector", "mobile-library", "cinema"] {
                     let _ = classes.remove_1(class);
                 }
                 refresh_panels();
+                if let Some(name) = drawer {
+                    focus_button(&format!("toggle-{name}"));
+                }
             }
             _ => return,
         }
@@ -107,7 +111,6 @@ pub fn start() {
         cycle_interval.set(cycle.value().parse::<u32>().unwrap_or_default());
     });
     let mut scene_cycle = SceneCycle::default();
-    let mut recording = false;
     let mut playback = 0.0;
     let mut cpu_ms = 0.0;
     let mut raw_frame_ms = 0.0;
@@ -130,12 +133,15 @@ pub fn start() {
         elapsed += dt as f32 * 0.001;
         frames += 1;
         let start = performance.as_ref().map_or(0.0, |clock| clock.now());
-        let limits = quality.sample(raw_dt, recording);
-        let (w, h) = limits.resolution(
-            stage.client_width(),
-            stage.client_height(),
-            dpr.device_pixel_ratio(),
-        );
+        let capture_size = capture::dimensions();
+        let limits = quality.sample(raw_dt, capture_size.is_some());
+        let (w, h) = capture_size.unwrap_or_else(|| {
+            limits.resolution(
+                stage.client_width(),
+                stage.client_height(),
+                dpr.device_pixel_ratio(),
+            )
+        });
         let report_signal = timestamp - last_audio >= 150.0;
         if report_signal {
             audio.configure(match fft.selected_index() {
@@ -146,8 +152,7 @@ pub fn start() {
             let (audio_state, position) = audio::refresh();
             playback = position;
             audio.report();
-            recording = capture::refresh();
-            let lifecycle = if recording {
+            let lifecycle = if capture::refresh() {
                 EngineState::Recording
             } else {
                 viewport.borrow().lifecycle().unwrap_or(audio_state)
@@ -280,15 +285,7 @@ fn bind_scenes() -> Rc<Cell<SceneId>> {
             dom::listen::<Event>(&button, "click", move |_| {
                 select_scene(&scene, index);
                 if mobile() {
-                    let _ = dom::element("studio")
-                        .class_list()
-                        .remove_1("mobile-library");
-                    refresh_panels();
-                    if let Ok(toggle) =
-                        dom::element("toggle-library").dyn_into::<web_sys::HtmlElement>()
-                    {
-                        let _ = toggle.focus();
-                    }
+                    close_drawer("library");
                 }
             });
         }
@@ -409,31 +406,49 @@ fn mobile() -> bool {
 fn panel(name: &'static str) {
     dom::click(&format!("toggle-{name}"), move || {
         let studio = dom::element("studio").class_list();
-        if mobile() {
+        let focus = if mobile() {
             let other = if name == "library" {
                 "inspector"
             } else {
                 "library"
             };
             let _ = studio.remove_1(&format!("mobile-{other}"));
-            let _ = studio.toggle(&format!("mobile-{name}"));
+            let open = studio.toggle(&format!("mobile-{name}")).unwrap_or(false);
+            Some(if open { "close" } else { "toggle" })
         } else {
             let _ = studio.remove_1("cinema");
             let _ = studio.toggle(&format!("hide-{name}"));
-        }
+            None
+        };
         refresh_panels();
-    });
-    dom::click(&format!("close-{name}"), move || {
-        let _ = dom::element("studio")
-            .class_list()
-            .remove_1(&format!("mobile-{name}"));
-        refresh_panels();
-        if let Ok(button) =
-            dom::element(&format!("toggle-{name}")).dyn_into::<web_sys::HtmlElement>()
-        {
-            let _ = button.focus();
+        if let Some(prefix) = focus {
+            focus_button(&format!("{prefix}-{name}"));
         }
     });
+    dom::click(&format!("close-{name}"), move || close_drawer(name));
+}
+
+fn focus_button(id: &str) {
+    let button: web_sys::HtmlElement = dom::element(id).unchecked_into();
+    let _ = button.focus();
+}
+
+fn open_drawer() -> Option<&'static str> {
+    if !mobile() {
+        return None;
+    }
+    let classes = dom::element("studio").class_list();
+    ["library", "inspector"]
+        .into_iter()
+        .find(|name| classes.contains(&format!("mobile-{name}")))
+}
+
+fn close_drawer(name: &str) {
+    let _ = dom::element("studio")
+        .class_list()
+        .remove_1(&format!("mobile-{name}"));
+    refresh_panels();
+    focus_button(&format!("toggle-{name}"));
 }
 
 fn refresh_panels() {
@@ -454,9 +469,13 @@ fn refresh_panels() {
 
 fn cinema() {
     let classes = dom::element("studio").class_list();
+    let drawer = open_drawer();
     let _ = classes.remove_2("mobile-library", "mobile-inspector");
     let _ = classes.toggle("cinema");
     refresh_panels();
+    if drawer.is_some() {
+        focus_button("cinema");
+    }
 }
 
 fn fullscreen() {

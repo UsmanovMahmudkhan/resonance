@@ -15,17 +15,25 @@ test('the studio exports an actual PNG canvas image', async ({ page }) => {
   expect(png.length).toBeGreaterThan(1000);
 });
 
-test('recording produces a video with the negotiated container', async ({ page }) => {
+test('recording keeps its resolution during a resize and exports the negotiated container', async ({ page }) => {
   await page.goto('/?renderer=canvas');
   const record = page.getByRole('button', { name: 'Record video' });
-  await expect(page.locator('#resolution')).toHaveText(/\d+ × \d+/);
+  const resolution = page.locator('#resolution');
+  const quality = page.locator('#quality');
+  await expect(resolution).toHaveText(/\d+ × \d+/);
   test.skip(!(await record.isEnabled()), 'Canvas recording is unavailable on this runner');
+  await quality.selectOption('Balanced');
+  await expect(page.locator('#perf-quality')).toHaveText('Balanced');
+  const originalResolution = await resolution.textContent();
   await page.getByRole('button', { name: 'Start Experience' }).click();
   await expect(page.locator('#track-name')).toHaveText('Afterimage');
   await page.getByText('Capture settings', { exact: true }).click();
   await page.getByRole('checkbox', { name: 'Include source audio' }).check();
   await record.click();
-  await expect(page.locator('#record-clock')).toHaveText('00:01', { timeout: 7000 });
+  await page.setViewportSize({ width: 1024, height: 680 });
+  await quality.selectOption('Eco');
+  await expect(page.locator('#record-clock')).toHaveText(/^(?!00:00)\d{2}:\d{2}$/, { timeout: 7000 });
+  await expect(resolution).toHaveText(originalResolution);
   const downloading = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Stop recording' }).click();
   const download = await downloading;
@@ -38,4 +46,5 @@ test('recording produces a video with the negotiated container', async ({ page }
     expect(media.subarray(4,8).toString()).toBe('ftyp');
   }
   await expect(page.locator('#message')).toHaveText('Recording exported.');
+  await expect(resolution).not.toHaveText(originalResolution);
 });
