@@ -13,6 +13,16 @@ extern "C" {
     fn stop_recording();
     #[wasm_bindgen(js_name = recordingState)]
     fn recording_state() -> Array;
+    #[wasm_bindgen(js_name = recordingDimensions)]
+    fn recording_dimensions() -> Option<Array>;
+}
+
+pub fn dimensions() -> Option<(u32, u32)> {
+    let dimensions = recording_dimensions()?;
+    Some((
+        dimensions.get(0).as_f64()? as u32,
+        dimensions.get(1).as_f64()? as u32,
+    ))
 }
 
 pub fn bind() {
