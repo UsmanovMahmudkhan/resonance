@@ -40,10 +40,13 @@ test('a local WAV plays and a corrupt file reports a decoding error', async ({ p
   await (await chooser).setFiles({ name: 'Local tone.wav', mimeType: 'audio/wav', buffer: wave() });
   const input = page.locator('#audio-file');
   await expect(page.locator('#track-name')).toHaveText('Local tone.wav');
+  await expect(page.getByRole('button', { name: 'Open file' })).toHaveAttribute('aria-current', 'true');
   await expect(page.locator('#clock')).toHaveText(/\/ 00:03/);
   await expect(page.locator('#viewport-signal')).toHaveText('AUDIO ACTIVE');
   await input.setInputFiles({ name: 'broken.wav', mimeType: 'audio/wav', buffer: Buffer.from('invalid') });
   await expect(page.locator('#message')).toContainText(/decode|supported/i);
+  await expect(page.locator('#input-feedback')).toContainText(/decode|supported/i);
+  await expect(page.getByRole('button', { name: 'Open file' })).toHaveAttribute('aria-current', 'true');
 });
 
 test('muting speaker output preserves analysis and remembers the desktop and mobile setting', async ({ page }) => {
@@ -127,17 +130,60 @@ test('repeat keeps a local file playing past the end and can be turned off', asy
   await expect(repeat).toBeDisabled();
 });
 
-test('microphone permission denial keeps the studio usable', async ({ page }) => {
+test('mobile audio controls show microphone permission and preserve the current source on denial', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 780 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.addInitScript(() => {
-    navigator.mediaDevices.getUserMedia = async () => {
-      throw new DOMException('denied', 'NotAllowedError');
-    };
+    navigator.mediaDevices.getUserMedia = () => new Promise((_, reject) => {
+      globalThis.denyTestMicrophone = () => reject(new DOMException('denied', 'NotAllowedError'));
+    });
   });
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Mic', exact: true }).click();
-  await expect(page.locator('#message')).toContainText('Microphone access was denied');
-  await page.getByRole('button', { name: 'Start Experience' }).click();
+  await page.goto('/?renderer=canvas');
+  await page.getByRole('button', { name: 'Toggle scene library' }).click();
+  const inputs = page.getByRole('region', { name: 'Audio input' });
+  const demo = inputs.getByRole('button', { name: 'Demo', exact: true });
+  const mic = inputs.getByRole('button', { name: 'Mic', exact: true });
+  const synth = inputs.getByRole('button', { name: 'Play synth' });
+  const feedback = inputs.locator('#input-feedback');
+  await expect(feedback).toBeHidden();
+  await demo.click();
+  await expect(demo).toHaveAttribute('aria-current', 'true');
+  await mic.focus();
+  await mic.press('Enter');
+  await expect(mic).toBeFocused();
+  await expect(mic).toHaveCSS('outline-style', 'solid');
+  await expect(feedback).toHaveText('Waiting for microphone permission…');
+  await expect(feedback).toBeInViewport();
+  await page.evaluate(() => globalThis.denyTestMicrophone());
+  await expect(feedback).toContainText('Microphone access was denied');
+  await expect(feedback).toHaveAttribute('data-error', '');
+  await expect(demo).toHaveAttribute('aria-current', 'true');
+  await expect(mic).not.toHaveAttribute('aria-current', 'true');
+  await synth.click();
+  await expect(synth).toHaveAttribute('aria-current', 'true');
+  await expect(demo).not.toHaveAttribute('aria-current', 'true');
+  await expect(feedback).toBeHidden();
   await expect(page.locator('#viewport-signal')).toHaveText('AUDIO ACTIVE');
+
+  await mic.click();
+  await expect(feedback).toContainText('Waiting for microphone permission');
+  await demo.click();
+  await expect(demo).toHaveAttribute('aria-current', 'true');
+  await page.evaluate(() => globalThis.denyTestMicrophone());
+  await expect(feedback).toBeHidden();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});
+
+test('an unavailable microphone gives a fallback next to the source controls', async ({ page }) => {
+  await page.addInitScript(() => { navigator.mediaDevices.getUserMedia = undefined; });
+  await page.goto('/?renderer=canvas');
+  await page.getByRole('button', { name: 'Mic', exact: true }).click();
+  const feedback = page.locator('#input-feedback');
+  await expect(feedback).toContainText('Microphone capture is unavailable');
+  await expect(feedback).toContainText('local file or the demo');
+  await page.getByRole('button', { name: 'Demo', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Demo', exact: true })).toHaveAttribute('aria-current', 'true');
+  await expect(feedback).toBeHidden();
 });
 
 test('Rust FFT features update from browser PCM', async ({ page }) => {
@@ -169,9 +215,11 @@ test('a permission-granted microphone feeds PCM and releases its tracks', async 
     await page.goto(baseURL + '/?renderer=canvas');
     await page.getByRole('button',{name:'Mic',exact:true}).click();
     await expect(page.locator('#track-name')).toHaveText('Microphone');
+    await expect(page.getByRole('button', { name: 'Mic', exact: true })).toHaveAttribute('aria-current', 'true');
     await expect(page.locator('#audio-peak')).not.toHaveText('0.00');
     await page.getByRole('button',{name:'Stop capture'}).click();
     await expect(page.locator('#track-name')).toHaveText('Silent preview');
+    await expect(page.getByRole('button', { name: 'Mic', exact: true })).not.toHaveAttribute('aria-current', 'true');
     expect(await page.evaluate(() => globalThis.testMicTracks.map(track => track.readyState))).toEqual(['ended']);
   } finally { await browser.close(); }
 });

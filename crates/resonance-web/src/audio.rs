@@ -136,31 +136,48 @@ impl Audio {
 }
 
 fn load(file: File) {
-    dom::text("message", "Decoding local audio…");
-    run(load_file(file), "Local audio ready");
+    input_pending("Decoding local audio…");
+    run(load_file(file), Some("Local audio ready"));
 }
 
-fn run(promise: Promise, success: &'static str) {
+fn input_feedback(text: &str, error: bool) {
+    let feedback = dom::element("input-feedback");
+    feedback.set_text_content(Some(text));
+    let _ = feedback.toggle_attribute_with_force("data-error", error);
+}
+
+fn input_pending(text: &str) {
+    input_feedback(text, false);
+    dom::text("message", text);
+}
+
+fn run(promise: Promise, source_success: Option<&'static str>) {
     spawn_local(async move {
         match JsFuture::from(promise).await {
             Ok(value) if value.as_bool() == Some(false) => {}
             Ok(_) => {
                 let _ = dom::element("viewport").remove_attribute("data-audio-error");
                 refresh();
-                dom::text("message", success);
+                if source_success.is_some() {
+                    input_feedback("", false);
+                }
+                dom::text("message", source_success.unwrap_or_default());
             }
-            Err(error) => report_error(error),
+            Err(error) => report_error(error, source_success.is_some()),
         }
     });
 }
 
-fn report_error(error: JsValue) {
+fn report_error(error: JsValue, from_source: bool) {
     let reason = js_sys::Reflect::get(&error, &"message".into())
         .ok()
         .and_then(|message| message.as_string())
         .or_else(|| error.as_string())
         .unwrap_or_else(|| "The audio request failed.".into());
     let _ = dom::element("viewport").set_attribute("data-audio-error", "true");
+    if from_source {
+        input_feedback(&reason, true);
+    }
     dom::text("message", &reason);
 }
 
@@ -169,10 +186,11 @@ fn start_demo() {
 }
 
 fn start_loop(voice: Option<Voice>) {
-    dom::text("message", "Preparing procedural audio…");
+    input_pending("Preparing procedural audio…");
     let activation = prepare_loop();
     spawn_local(async move {
         match JsFuture::from(activation).await {
+            Ok(value) if value.as_bool() == Some(false) => {}
             Ok(value) => {
                 let values = Array::from(&value);
                 let ticket = values.get(0).as_f64().unwrap_or_default() as u32;
@@ -193,19 +211,21 @@ fn start_loop(voice: Option<Voice>) {
                 };
                 run(
                     play_loop(ticket, name, kind, &Float32Array::from(samples.as_slice())),
-                    message,
+                    Some(message),
                 );
             }
-            Err(error) => report_error(error),
+            Err(error) => report_error(error, true),
         }
     });
 }
 
 pub fn toggle_transport() {
-    if state().get(0).as_string().as_deref() == Some("silent") {
+    let kind = state().get(0);
+    if kind == "silent" {
         start_demo();
     } else {
-        run(toggle(), "");
+        let stopped = (kind == "microphone" || kind == "display").then_some("Capture stopped");
+        run(toggle(), stopped);
     }
 }
 
@@ -290,7 +310,10 @@ pub fn bind() {
     });
     dom::click("silent-preview", || {
         stop();
-        let _ = dom::element("viewport").set_attribute("data-silent-choice", "true");
+        let viewport = dom::element("viewport");
+        let _ = viewport.set_attribute("data-silent-choice", "true");
+        let _ = viewport.remove_attribute("data-audio-error");
+        input_feedback("", false);
         refresh();
         dom::text("message", "Silent preview");
     });
@@ -299,12 +322,12 @@ pub fn bind() {
         dom::click(id, || dom::input("audio-file").click());
     }
     dom::click("mic-source", || {
-        dom::text("message", "Waiting for microphone permission…");
-        run(capture(false), "Microphone active");
+        input_pending("Waiting for microphone permission…");
+        run(capture(false), Some("Microphone active"));
     });
     dom::click("display-source", || {
-        dom::text("message", "Choose a tab and enable audio sharing…");
-        run(capture(true), "Display audio active");
+        input_pending("Choose a tab and enable audio sharing…");
+        run(capture(true), Some("Display audio active"));
     });
     dom::listen::<Event>(&dom::input("audio-file"), "change", |_| {
         let input = dom::input("audio-file");
@@ -356,14 +379,37 @@ pub fn bind() {
     refresh();
 }
 
+fn show_current_source(kind: &str) {
+    let panel = dom::element("audio-input");
+    if panel.get_attribute("data-source").as_deref() == Some(kind) {
+        return;
+    }
+    let _ = panel.set_attribute("data-source", kind);
+    for (source, control) in [
+        ("demo", "demo-source"),
+        ("file", "local-source"),
+        ("microphone", "mic-source"),
+        ("display", "display-source"),
+        ("synth", "synth-source"),
+    ] {
+        let button = dom::element(control);
+        if kind == source {
+            let _ = button.set_attribute("aria-current", "true");
+        } else {
+            let _ = button.remove_attribute("aria-current");
+        }
+    }
+}
+
 pub fn refresh() -> (EngineState, f32) {
     let snapshot = state();
-    let kind = snapshot.get(0);
+    let kind = snapshot.get(0).as_string().unwrap_or_default();
     let playing = snapshot.get(2).as_bool().unwrap_or(false);
     let current = snapshot.get(3).as_f64().unwrap_or(0.0);
     let duration = snapshot.get(4).as_f64().unwrap_or(0.0);
     let capture = kind == "microphone" || kind == "display";
     let silent = kind == "silent";
+    show_current_source(&kind);
     let _ = dom::element("repeat-file").toggle_attribute_with_force("disabled", kind != "file");
     dom::text(
         "track-name",
@@ -371,12 +417,12 @@ pub fn refresh() -> (EngineState, f32) {
     );
     dom::text(
         "track-kind",
-        match kind.as_string().as_deref() {
-            Some("file") => "LOCAL FILE",
-            Some("demo") => "PROCEDURAL DEMO",
-            Some("synth") => "SYNTHESIZER",
-            Some("microphone") => "MICROPHONE",
-            Some("display") => "DISPLAY AUDIO",
+        match kind.as_str() {
+            "file" => "LOCAL FILE",
+            "demo" => "PROCEDURAL DEMO",
+            "synth" => "SYNTHESIZER",
+            "microphone" => "MICROPHONE",
+            "display" => "DISPLAY AUDIO",
             _ => "LOCAL SESSION",
         },
     );

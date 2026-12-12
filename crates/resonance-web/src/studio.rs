@@ -43,13 +43,13 @@ pub fn studio() -> impl IntoView {
                     </select>
                 </label>
                 <div class="rail-end" id="library-tools">
-                    <section class="settings source-settings">
-                        <h3>"Audio input"</h3>
-                        <div class="source-buttons">
-                            <button id="demo-source" class="tool-button">"Demo"</button>
-                            <button id="local-source" class="tool-button">"Open file"</button>
-                            <button id="mic-source" class="tool-button">"Mic"</button>
-                            <button id="display-source" class="tool-button">"Tab audio"</button>
+                    <section id="audio-input" class="settings source-settings" aria-labelledby="audio-input-title">
+                        <h3 id="audio-input-title">"Audio input"</h3>
+                        <div class="input-source-grid">
+                            <button id="demo-source" class="tool-button source-control">"Demo"</button>
+                            <button id="local-source" class="tool-button source-control">"Open file"</button>
+                            <button id="mic-source" class="tool-button source-control">"Mic"</button>
+                            <button id="display-source" class="tool-button source-control">"Tab audio"</button>
                         </div>
                         <div class="synth-controls">
                             <select id="synth-voice" aria-label="Synth voice">
@@ -58,8 +58,9 @@ pub fn studio() -> impl IntoView {
                                 <option value="glass">"Glass bells"</option>
                                 <option value="reed">"Pulse reed"</option>
                             </select>
-                            <button id="synth-source" class="tool-button">"Play synth"</button>
+                            <button id="synth-source" class="tool-button source-control">"Play synth"</button>
                         </div>
+                        <p id="input-feedback" class="input-feedback"></p>
                         <input id="audio-file" type="file" accept="audio/*,.flac,.ogg,.aac" aria-label="Local audio file" hidden />
                         <div class="mobile-volume">
                             <button id="mobile-mute" class="icon-button mute-button" aria-label="Mute playback" aria-pressed="false">"Mute"</button>

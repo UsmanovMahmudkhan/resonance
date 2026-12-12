@@ -72,19 +72,20 @@ function route(node, audible) {
 }
 
 export async function loadFile(file) {
-  if (file.size === 0) throw new Error('The selected audio file is empty.');
   const ticket = beginRequest();
-  const library = audioGraph();
-  const userActive = navigator.userActivation?.isActive ?? true;
-  const autoplay = library.context.state === 'running' || userActive;
-  if (autoplay) await activate();
-  if (ticket !== request) return false;
-  const url = URL.createObjectURL(file);
-  const media = new Audio();
-  media.preload = 'auto';
-  media.src = url;
-  const item = { kind: 'file', name: file.name, media, url };
+  let item;
   try {
+    if (file.size === 0) throw new Error('The selected audio file is empty.');
+    const { context } = audioGraph();
+    const userActive = navigator.userActivation?.isActive ?? true;
+    const autoplay = context.state === 'running' || userActive;
+    if (autoplay) await activate();
+    if (ticket !== request) return false;
+    const media = new Audio();
+    const url = URL.createObjectURL(file);
+    item = { kind: 'file', name: file.name, media, url };
+    media.preload = 'auto';
+    media.src = url;
     item.node = graph.context.createMediaElementSource(media);
     const cancellation = new Promise((_, reject) => {
       pendingFile = () => reject(new DOMException('Source replaced', 'AbortError'));
@@ -127,7 +128,13 @@ function startBuffer(item) {
 
 export async function prepareLoop() {
   const ticket = beginRequest();
-  return [ticket, await activate()];
+  try {
+    const rate = await activate();
+    return ticket === request ? [ticket, rate] : false;
+  } catch (error) {
+    if (ticket === request) throw error;
+    return false;
+  }
 }
 
 export async function playLoop(ticket, name, kind, pcm) {
@@ -141,11 +148,13 @@ export async function playLoop(ticket, name, kind, pcm) {
 
 export async function capture(display) {
   const kind = display ? 'display' : 'microphone';
+  const ticket = beginRequest();
   const media = navigator.mediaDevices;
   if (!media || (display ? !media.getDisplayMedia : !media.getUserMedia)) {
-    throw new Error(display ? 'Display capture is unavailable in this browser.' : 'Microphone capture requires a secure browser context.');
+    if (display) throw new Error('Display capture is unavailable in this browser.');
+    if (!globalThis.isSecureContext) throw new Error('Microphone capture requires a secure browser context. You can still play a local file or the demo.');
+    throw new Error('Microphone capture is unavailable in this browser. You can still play a local file or the demo.');
   }
-  const ticket = beginRequest();
   const pending = display
     ? media.getDisplayMedia({ video: true, audio: true })
     : media.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }, video: false });
@@ -177,7 +186,10 @@ export async function capture(display) {
     if (error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError') {
       throw new Error(display ? 'Display sharing was canceled or denied.' : 'Microphone access was denied. You can still play a local file or the demo.');
     }
-    if (ticket === request) throw error;
+    if (!display && error.name === 'NotFoundError') {
+      throw new Error('No microphone was found. Connect a microphone, play a local file, or start the demo.');
+    }
+    throw error;
   }
 }
 
