@@ -35,3 +35,10 @@ cross-browser test results and release checks remain open.
   render quality changes. The viewport can resize again once capture ends.
 - Mobile drawers move keyboard focus into the opened panel and return it to
   the toggle when dismissed with Escape or the close button.
+
+## Audio input feedback
+
+- The source controls identify the current input, including when playback is
+  paused or another input request fails.
+- Permission, device, and decoding feedback appears alongside the source
+  controls. The viewport still announces those messages to assistive technology.
