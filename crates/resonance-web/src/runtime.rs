@@ -38,7 +38,11 @@ pub fn start() {
     let scene_key = scene.clone();
     let creative_key = creative.clone();
     dom::listen::<KeyboardEvent>(&dom::document(), "keydown", move |event| {
-        if event.ctrl_key() || event.alt_key() || event.meta_key() {
+        if event.ctrl_key()
+            || event.alt_key()
+            || event.meta_key()
+            || dom::element("preset-remove-dialog").has_attribute("open")
+        {
             return;
         }
         let key = event.key();

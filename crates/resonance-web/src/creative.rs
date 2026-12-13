@@ -8,9 +8,12 @@ use resonance_presets::{
     modulation::{Curve, Modulator, Route, Signals, Source, Target},
 };
 use resonance_scenes::SceneId;
-use wasm_bindgen::prelude::wasm_bindgen;
+use wasm_bindgen::{JsCast, prelude::wasm_bindgen};
 use wasm_bindgen_futures::{JsFuture, spawn_local};
-use web_sys::{Event, File, HtmlInputElement, HtmlSelectElement, UrlSearchParams};
+use web_sys::{
+    Element, Event, File, HtmlDialogElement, HtmlElement, HtmlInputElement, HtmlSelectElement,
+    UrlSearchParams,
+};
 
 use crate::{dom, runtime::select_scene};
 
@@ -145,6 +148,7 @@ pub struct Creative {
     active: Preset,
     builtins: Vec<Preset>,
     saved: Vec<Preset>,
+    pending_removal: Option<usize>,
     modulation: Modulator,
 }
 
@@ -158,6 +162,7 @@ impl Creative {
             active,
             builtins: builtins(),
             saved: load_saved(),
+            pending_removal: None,
         }));
         creative.borrow().inputs.bind();
         creative.borrow().refresh_presets(None);
@@ -166,6 +171,8 @@ impl Creative {
             ("preset-save", Self::save as fn(&mut Self)),
             ("preset-copy", Self::duplicate),
             ("preset-rename", Self::rename),
+            ("preset-remove", Self::request_removal),
+            ("preset-remove-confirm", Self::remove_saved),
             ("preset-reset", Self::reset),
             ("preset-random", Self::randomize),
             ("preset-export", Self::export),
@@ -189,6 +196,20 @@ impl Creative {
             {
                 state.apply(preset);
             }
+            state.refresh_preset_actions();
+        });
+        dom::click("preset-remove-cancel", || preset_dialog().close());
+        let state = creative.clone();
+        dom::listen::<Event>(&preset_dialog(), "close", move |_| {
+            let mut state = state.borrow_mut();
+            let cancelled = state.pending_removal.take().is_some();
+            let target = if cancelled && state.selected_saved().is_some() {
+                "preset-remove"
+            } else {
+                "preset-select"
+            };
+            let control: HtmlElement = dom::element(target).unchecked_into();
+            let _ = control.focus();
         });
         dom::click("preset-import", || dom::input("preset-file").click());
         let shared = creative.clone();
@@ -348,9 +369,38 @@ impl Creative {
         self.store(index);
     }
 
+    fn request_removal(&mut self) {
+        let Some(index) = self.selected_saved() else {
+            return;
+        };
+        dom::text("preset-remove-name", &self.saved[index].name);
+        if preset_dialog().show_modal().is_ok() {
+            self.pending_removal = Some(index);
+        } else {
+            dom::text("message", "The preset removal dialog could not open.");
+        }
+    }
+
+    fn remove_saved(&mut self) {
+        let Some(index) = self.pending_removal.take() else {
+            return;
+        };
+        self.saved.remove(index);
+        self.refresh_presets(None);
+        dom::text(
+            "message",
+            if self.persist_saved() {
+                "Preset removed from this device"
+            } else {
+                "Preset removed for this session. Local storage is unavailable."
+            },
+        );
+        preset_dialog().close();
+    }
+
     fn reset(&mut self) {
         self.apply(Preset::new(self.scene.get()));
-        dom::select("preset-select").set_selected_index(0);
+        self.clear_preset_selection();
     }
 
     pub fn randomize(&mut self) {
@@ -363,7 +413,7 @@ impl Creative {
         };
         preset.randomize(seed);
         self.apply(preset);
-        dom::select("preset-select").set_selected_index(0);
+        self.clear_preset_selection();
         dom::text("message", &format!("Randomized with seed {seed}"));
     }
 
@@ -426,7 +476,7 @@ impl Creative {
         match decode(json) {
             Ok(preset) => {
                 self.apply(preset);
-                dom::select("preset-select").set_selected_index(0);
+                self.clear_preset_selection();
             }
             Err(message) => dom::text("message", message),
         }
@@ -436,32 +486,55 @@ impl Creative {
         let dropdown = dom::select("preset-select");
         dropdown.set_text_content(None);
         option(&dropdown, "Browse presets");
+        let builtins = option_group(&dropdown, "Built-in presets");
         for preset in &self.builtins {
             option(
-                &dropdown,
+                &builtins,
                 &format!("{} · {}", preset.scene.name(), preset.name),
             );
         }
-        for preset in &self.saved {
-            option(&dropdown, &format!("Saved · {}", preset.name));
+        if !self.saved.is_empty() {
+            let saved = option_group(&dropdown, "Saved on this device");
+            for preset in &self.saved {
+                option(&saved, &preset.name);
+            }
         }
         if let Some(index) = selected {
             dropdown.set_selected_index((self.builtins.len() + 1 + index) as i32);
         }
+        self.refresh_preset_actions();
+    }
+
+    fn refresh_preset_actions(&self) {
+        let unavailable = self.selected_saved().is_none();
+        for id in ["preset-rename", "preset-remove"] {
+            let _ = dom::element(id).toggle_attribute_with_force("disabled", unavailable);
+        }
+    }
+
+    fn clear_preset_selection(&self) {
+        dom::select("preset-select").set_selected_index(0);
+        self.refresh_preset_actions();
+    }
+
+    fn persist_saved(&self) -> bool {
+        serde_json::to_string(&self.saved)
+            .ok()
+            .and_then(|json| {
+                dom::window()
+                    .local_storage()
+                    .ok()
+                    .flatten()
+                    .and_then(|storage| storage.set_item(STORAGE, &json).ok())
+            })
+            .is_some()
     }
 
     fn store(&self, index: usize) {
         self.refresh_presets(Some(index));
-        let result = serde_json::to_string(&self.saved).ok().and_then(|json| {
-            dom::window()
-                .local_storage()
-                .ok()
-                .flatten()
-                .and_then(|storage| storage.set_item(STORAGE, &json).ok())
-        });
         dom::text(
             "message",
-            if result.is_some() {
+            if self.persist_saved() {
                 "Preset saved on this device"
             } else {
                 "Preset retained for this session. Local storage is unavailable."
@@ -540,10 +613,23 @@ fn number(id: &str, default: f32) -> f32 {
     if value.is_finite() { value } else { default }
 }
 
-fn option(select: &HtmlSelectElement, text: &str) {
+fn preset_dialog() -> HtmlDialogElement {
+    dom::element("preset-remove-dialog").unchecked_into()
+}
+
+fn option_group(select: &HtmlSelectElement, label: &str) -> Element {
+    let group = dom::document()
+        .create_element("optgroup")
+        .expect("create preset group");
+    let _ = group.set_attribute("label", label);
+    let _ = select.append_child(&group);
+    group
+}
+
+fn option(parent: &Element, text: &str) {
     if let Ok(item) = dom::document().create_element("option") {
         item.set_text_content(Some(text));
-        let _ = select.append_child(&item);
+        let _ = parent.append_child(&item);
     }
 }
 

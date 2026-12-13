@@ -205,6 +205,18 @@ select { max-width: 100%; background: #20202e; border: 1px solid #383447; border
 .sub-panel > summary { font: 10px var(--mono); text-transform: uppercase; letter-spacing: .10em; }
 .preset-more[open] > summary, .sub-panel[open] > summary { margin-bottom: 8px; }
 .preset-more input { margin: 6px 0 0; }
+.preset-dialog {
+  width: min(350px, calc(100% - 32px)); padding: 18px; border: 1px solid #514464;
+  border-radius: 9px; background: var(--panel-high); color: var(--text);
+  box-shadow: 0 12px 36px #08060db3;
+}
+.preset-dialog::backdrop { background: #090711bb; }
+.preset-dialog h2 { margin: 0; font-size: 16px; }
+.preset-dialog p { margin: 8px 0 16px; color: var(--soft); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.preset-dialog strong { color: var(--text); }
+.preset-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 7px; }
+.preset-danger { color: #ffc3cf; }
+.preset-danger:enabled:hover { background: #3a2530; border-color: #99556a; }
 .color-inputs { display: flex; gap: 11px; justify-content: space-between; }
 .color-inputs input { width: 31px; height: 24px; border: 0; background: transparent; padding: 0; }
 .modulation-panel input[type="number"] { width: 66px; padding: 3px 5px; }

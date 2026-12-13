@@ -42,3 +42,9 @@ cross-browser test results and release checks remain open.
   paused or another input request fails.
 - Permission, device, and decoding feedback appears alongside the source
   controls. The viewport still announces those messages to assistive technology.
+
+## Preset library management
+
+- The preset picker groups built-in presets and presets saved on this device.
+- Saved presets can be removed after confirmation. The dialog supports Escape
+  and restores keyboard focus, and the removal updates local storage.
