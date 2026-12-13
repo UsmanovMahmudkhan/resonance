@@ -75,7 +75,7 @@ pub fn studio() -> impl IntoView {
                         <div class="source-buttons">
                             <button id="preset-save" class="tool-button">"Save"</button>
                             <button id="preset-copy" class="tool-button">"Duplicate"</button>
-                            <button id="preset-rename" class="tool-button">"Rename"</button>
+                            <button id="preset-rename" class="tool-button" disabled>"Rename"</button>
                         </div>
                         <details class="preset-more">
                             <summary>"More preset actions"</summary>
@@ -85,6 +85,7 @@ pub fn studio() -> impl IntoView {
                                 <button id="preset-share" class="tool-button">"Share"</button>
                                 <button id="preset-reset" class="tool-button">"Reset"</button>
                                 <button id="preset-random" class="tool-button">"Randomize"</button>
+                                <button id="preset-remove" class="tool-button preset-danger" disabled>"Remove saved preset"</button>
                             </div>
                             <input id="random-seed" class="text-input" type="number" aria-label="Random seed" placeholder="Optional seed" min="1" max="16777215" />
                             <input id="share-url" class="text-input" type="url" aria-label="Preset share link" readonly hidden />
@@ -259,5 +260,13 @@ pub fn studio() -> impl IntoView {
                 </div>
             </div>
         </footer>
+        <dialog id="preset-remove-dialog" class="preset-dialog" aria-labelledby="preset-remove-title" aria-describedby="preset-remove-description">
+            <h2 id="preset-remove-title">"Remove saved preset?"</h2>
+            <p id="preset-remove-description">"Remove “"<strong id="preset-remove-name"></strong>"” from this device?"</p>
+            <div class="preset-dialog-actions">
+                <button id="preset-remove-cancel" class="tool-button" autofocus>"Keep preset"</button>
+                <button id="preset-remove-confirm" class="tool-button preset-danger">"Remove preset"</button>
+            </div>
+        </dialog>
     }
 }
