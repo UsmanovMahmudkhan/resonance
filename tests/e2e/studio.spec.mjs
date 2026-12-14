@@ -71,3 +71,64 @@ test('comfort preferences persist on this device', async ({ page }) => {
   await page.getByText('Comfort settings', { exact: true }).click();
   await expect(page.getByRole('checkbox', { name: 'Low flash' })).not.toBeChecked();
 });
+
+test.describe('touch scene navigation', () => {
+  test.use({ viewport: { width: 390, height: 780 }, hasTouch: true });
+
+  test('viewport scene buttons wrap around and keep playback running', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/?renderer=canvas');
+    await page.getByRole('button', { name: 'Start Experience' }).tap();
+    const group = page.getByRole('group', { name: 'Scene navigation' });
+    const previous = group.getByRole('button', { name: 'Previous scene' });
+    const next = group.getByRole('button', { name: 'Next scene' });
+    const scene = page.locator('#scene-name');
+    await previous.tap();
+    await expect(scene).toHaveText('Fractal Bloom');
+    const duration = await page.locator('#visual').evaluate(canvas =>
+      parseFloat(getComputedStyle(canvas).animationDuration));
+    expect(duration).toBeLessThanOrEqual(0.01);
+    await next.tap();
+    await expect(scene).toHaveText('Singularity');
+    await next.press('Enter');
+    await expect(scene).toHaveText('Spectrum');
+    await expect(next).toBeFocused();
+    await expect(next).toHaveCSS('outline-style', 'solid');
+    await expect(page.locator('#viewport-signal')).toHaveText('AUDIO ACTIVE');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  });
+
+  test('fullscreen keeps the scene and exit controls reachable', async ({ page }) => {
+    await page.goto('/?renderer=canvas');
+    test.skip(!(await page.evaluate(() => document.fullscreenEnabled)), 'Native fullscreen unavailable');
+    const fullscreen = page.getByRole('button', { name: 'Fullscreen', exact: true });
+    await fullscreen.tap();
+    await expect.poll(() => page.evaluate(() => document.fullscreenElement?.id)).toBe('stage');
+    const exit = page.getByRole('button', { name: 'Exit fullscreen' });
+    await expect(exit).toBeInViewport();
+    await expect(exit).toBeFocused();
+    const group = page.getByRole('group', { name: 'Scene navigation' });
+    await group.getByRole('button', { name: 'Next scene' }).tap();
+    await expect(group.getByText('Spectrum')).toBeVisible();
+    await page.keyboard.press('ArrowRight');
+    await expect(group.getByText('Fluidity')).toBeVisible();
+    await exit.tap();
+    await expect.poll(() => page.evaluate(() => document.fullscreenElement === null)).toBe(true);
+    await expect(fullscreen).toBeFocused();
+    await expect(page.getByRole('heading', { name: 'Fluidity' })).toBeVisible();
+  });
+
+  test('unavailable fullscreen falls back to cinema with scene controls', async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(Document.prototype, 'fullscreenEnabled', { get: () => false });
+    });
+    await page.goto('/?renderer=canvas');
+    await page.getByRole('button', { name: 'Fullscreen', exact: true }).tap();
+    await expect(page.locator('#studio')).toHaveClass(/\bcinema\b/);
+    await expect(page.locator('#message')).toContainText('Cinema mode is active');
+    await page.getByRole('button', { name: 'Next scene' }).tap();
+    await expect(page.locator('#scene-name')).toHaveText('Spectrum');
+    await page.getByRole('button', { name: 'Cinema mode' }).tap();
+    await expect(page.getByRole('heading', { name: 'Spectrum' })).toBeVisible();
+  });
+});
