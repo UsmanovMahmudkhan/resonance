@@ -97,10 +97,16 @@ pub fn studio() -> impl IntoView {
             <section class="stage" id="stage" aria-label="Live visualization">
                 <div class="stage-head">
                     <div class="stage-label"><span class="live-mark" aria-hidden="true"></span>"VIEWPORT"</div>
+                    <div class="scene-navigation" role="group" aria-label="Scene navigation">
+                        <button id="prev-scene" class="icon-button" title="Previous scene (←)" aria-label="Previous scene" aria-keyshortcuts="ArrowLeft" aria-controls="viewport">"‹"</button>
+                        <span id="fullscreen-scene">"Singularity"</span>
+                        <button id="next-scene" class="icon-button" title="Next scene (→)" aria-label="Next scene" aria-keyshortcuts="ArrowRight" aria-controls="viewport">"›"</button>
+                    </div>
                     <div class="view-buttons">
                         <button id="toggle-library" class="icon-button" title="Toggle library" aria-label="Toggle scene library" aria-controls="library" aria-expanded="true">"◧"</button>
                         <button id="cinema" class="icon-button" title="Cinema mode (H)" aria-label="Cinema mode" aria-pressed="false">"□"</button>
                         <button id="toggle-inspector" class="icon-button" title="Toggle controls" aria-label="Toggle controls" aria-controls="inspector" aria-expanded="true">"◨"</button>
+                        <button id="exit-fullscreen" class="icon-button" title="Exit fullscreen (Esc)" aria-label="Exit fullscreen">"×"</button>
                     </div>
                 </div>
                 <div class="viewport" id="viewport">

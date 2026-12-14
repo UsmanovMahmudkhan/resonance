@@ -35,6 +35,21 @@ pub fn start() {
     dom::listen::<Event>(&dom::window(), "resize", |_| refresh_panels());
     dom::click("cinema", cinema);
     dom::click("fullscreen", fullscreen);
+    dom::click("exit-fullscreen", || dom::document().exit_fullscreen());
+    let stage_element = dom::element("stage");
+    dom::listen::<Event>(&stage_element, "fullscreenerror", |_| fullscreen_fallback());
+    let mut stage_fullscreen = false;
+    dom::listen::<Event>(&dom::document(), "fullscreenchange", move |_| {
+        let active = dom::document().fullscreen_element().as_ref() == Some(&stage_element);
+        if active != stage_fullscreen {
+            stage_fullscreen = active;
+            focus_button(if active {
+                "exit-fullscreen"
+            } else {
+                "fullscreen"
+            });
+        }
+    });
     let scene_key = scene.clone();
     let creative_key = creative.clone();
     dom::listen::<KeyboardEvent>(&dom::document(), "keydown", move |event| {
@@ -64,14 +79,11 @@ pub fn start() {
             "h" | "H" => cinema(),
             " " => audio::toggle_transport(),
             "r" | "R" => creative_key.borrow_mut().randomize(),
-            "ArrowLeft" => {
-                let count = SceneId::ALL.len();
-                select_scene(&scene_key, (scene_key.get() as usize + count - 1) % count);
+            "ArrowLeft" => step_scene(&scene_key, -1),
+            "ArrowRight" => step_scene(&scene_key, 1),
+            "Escape" if dom::document().fullscreen_element().is_some() => {
+                dom::document().exit_fullscreen();
             }
-            "ArrowRight" => select_scene(
-                &scene_key,
-                (scene_key.get() as usize + 1) % SceneId::ALL.len(),
-            ),
             "Escape" => {
                 let classes = dom::element("studio").class_list();
                 let drawer = open_drawer();
@@ -282,6 +294,10 @@ pub fn start() {
 
 fn bind_scenes() -> Rc<Cell<SceneId>> {
     let scene = Rc::new(Cell::new(SceneId::default()));
+    for (id, step) in [("prev-scene", -1), ("next-scene", 1)] {
+        let scene = scene.clone();
+        dom::click(id, move || step_scene(&scene, step));
+    }
     for index in 0..SceneId::ALL.len() {
         let scene = scene.clone();
         let selector = format!("[data-scene='{index}']");
@@ -297,13 +313,19 @@ fn bind_scenes() -> Rc<Cell<SceneId>> {
     scene
 }
 
+fn step_scene(scene: &Cell<SceneId>, step: isize) {
+    let index = (scene.get() as isize + step).rem_euclid(SceneId::ALL.len() as isize);
+    select_scene(scene, index as usize);
+}
+
 pub(crate) fn select_scene(scene: &Cell<SceneId>, index: usize) {
     let selected = SceneId::ALL[index];
     if scene.replace(selected) == selected {
         return;
     }
-    dom::text("scene-name", selected.name());
-    dom::text("top-scene", selected.name());
+    for id in ["scene-name", "top-scene", "fullscreen-scene"] {
+        dom::text(id, selected.name());
+    }
     dom::text("scene-detail", selected.description());
     for (i, _) in SceneId::ALL.iter().enumerate() {
         let selector = format!("[data-scene='{i}']");
@@ -483,9 +505,21 @@ fn cinema() {
 }
 
 fn fullscreen() {
-    if dom::document().fullscreen_element().is_some() {
-        dom::document().exit_fullscreen();
-    } else if dom::element("stage").request_fullscreen().is_err() {
+    let document = dom::document();
+    if document.fullscreen_element().is_some() {
+        document.exit_fullscreen();
+    } else if !document.fullscreen_enabled() || dom::element("stage").request_fullscreen().is_err()
+    {
+        fullscreen_fallback();
+    }
+}
+
+fn fullscreen_fallback() {
+    if !dom::element("studio").class_list().contains("cinema") {
         cinema();
     }
+    dom::text(
+        "message",
+        "Fullscreen is unavailable. Cinema mode is active.",
+    );
 }

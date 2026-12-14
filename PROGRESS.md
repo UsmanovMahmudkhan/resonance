@@ -48,3 +48,10 @@ cross-browser test results and release checks remain open.
 - The preset picker groups built-in presets and presets saved on this device.
 - Saved presets can be removed after confirmation. The dialog supports Escape
   and restores keyboard focus, and the removal updates local storage.
+
+## Stage navigation
+
+- Previous and Next scene buttons in the viewport wrap through all nine
+  scenes. Fullscreen shows the current scene, navigation, and an exit control.
+- Fullscreen puts focus on Exit and restores it on return. Browsers that
+  disallow fullscreen can use cinema mode and its scene controls.
