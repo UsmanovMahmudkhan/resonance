@@ -33,6 +33,33 @@ test('procedural audio starts only after a gesture and pauses and resumes', asyn
   await expect(page.locator('#viewport-signal')).toHaveText('AUDIO ACTIVE');
 });
 
+test('the timeline seeks in useful keyboard steps and speaks playback time', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 780 });
+  await page.goto('/?renderer=canvas');
+  const slider = page.getByRole('slider', { name: 'Playback progress' });
+  await expect(slider).toBeDisabled();
+  await page.getByRole('button', { name: 'Start Experience' }).click();
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  await slider.press('Home');
+  await expect(slider).toHaveAttribute('aria-valuetext', '0 seconds of 16 seconds');
+  await slider.press('ArrowRight');
+  await expect(slider).toHaveValue('5');
+  await expect(slider).toHaveAttribute('aria-valuetext', '5 seconds of 16 seconds');
+  await expect(slider).toBeFocused();
+  await expect(slider).toHaveCSS('outline-style', 'solid');
+  await expect(page.locator('#scene-name')).toHaveText('Singularity');
+  await slider.press('ArrowUp');
+  await expect(slider).toHaveValue('10');
+  await slider.press('ArrowLeft');
+  await expect(slider).toHaveValue('5');
+  await slider.press('End');
+  await expect.poll(async () => Number(await slider.inputValue())).toBeGreaterThan(15.9);
+  await slider.fill('2.35');
+  await expect(slider).toHaveValue('2.35');
+  await expect(page.locator('#viewport-signal')).toHaveText('PAUSED');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});
+
 test('a local WAV plays and a corrupt file reports a decoding error', async ({ page }) => {
   await page.goto('/');
   const chooser = page.waitForEvent('filechooser');
@@ -80,7 +107,7 @@ test('muting speaker output preserves analysis and remembers the desktop and mob
   await expect.poll(() => page.evaluate(() => Math.round(globalThis.testSpeakerGain.value * 100))).toBe(38);
 });
 
-test('repeat keeps a local file playing past the end and can be turned off', async ({ page }) => {
+test('repeat keeps a local file playing and a finished file can replay from the start', async ({ page }) => {
   await page.addInitScript(() => {
     globalThis.Audio = new Proxy(Audio, {
       construct(target, args) {
@@ -124,7 +151,11 @@ test('repeat keeps a local file playing past the end and can be turned off', asy
   await repeat.click();
   await expect(repeat).toHaveAttribute('aria-pressed', 'false');
   await skipToEnd();
-  await expect(page.locator('#viewport-signal')).toHaveText('PAUSED');
+  await expect(page.locator('#viewport-signal')).toHaveText('ENDED');
+  const replay = page.getByRole('button', { name: 'Replay audio' });
+  await replay.press('Enter');
+  await expect(page.locator('#viewport-signal')).toHaveText('AUDIO ACTIVE');
+  expect(await page.evaluate(() => globalThis.testLocalAudio.currentTime)).toBeLessThan(1.5);
   await page.getByRole('button', { name: 'Toggle scene library' }).click();
   await page.getByRole('button', { name: 'Demo', exact: true }).click();
   await expect(repeat).toBeDisabled();

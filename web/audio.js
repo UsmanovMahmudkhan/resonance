@@ -218,10 +218,12 @@ export async function toggle() {
   const item = source;
   if (!item) return;
   if (item.kind === 'file') {
-    if (!item.media.paused) item.media.pause();
+    if (playing(item)) item.media.pause();
     else {
       await activate();
-      if (source === item) await item.media.play();
+      if (source !== item) return;
+      if (item.media.ended) item.media.currentTime = 0;
+      await item.media.play();
     }
   } else if (item.buffer) {
     if (item.voice) pauseBuffer(item);
@@ -266,9 +268,9 @@ function playing(item) {
 
 export function state() {
   const item = source;
-  if (!item) return ['silent', 'Silent preview', false, 0, 0];
+  if (!item) return ['silent', 'Silent preview', false, 0, 0, false];
   const duration = item.kind === 'file' ? item.media.duration : (item.buffer?.duration ?? 0);
-  return [item.kind, item.name, playing(item), position(item), Number.isFinite(duration) ? duration : 0];
+  return [item.kind, item.name, playing(item), position(item), Number.isFinite(duration) ? duration : 0, Boolean(item.media?.ended)];
 }
 
 export function analyserSamples(buffer) {

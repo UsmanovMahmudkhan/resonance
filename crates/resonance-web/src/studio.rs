@@ -249,7 +249,7 @@ pub fn studio() -> impl IntoView {
                 <div><strong id="track-name">"Silent preview"</strong><small id="track-kind">"LOCAL SESSION"</small></div>
             </div>
             <div class="transport-body" id="transport-body"><button id="play" class="play-button" aria-label="Play">"▶"</button>
-                <div class="timeline"><canvas id="transport-wave" class="transport-wave" aria-label="Live audio waveform"></canvas><input id="seek" type="range" min="0" max="1" step="0.01" value="0" aria-label="Playback progress" disabled />
+                <div class="timeline"><canvas id="transport-wave" class="transport-wave" aria-label="Live audio waveform"></canvas><input id="seek" type="range" min="0" max="1" step="0.01" value="0" aria-label="Playback progress" title="Use the arrow keys to seek five seconds" disabled />
                 <output id="clock">"00:00 / 00:00"</output></div>
                 <button id="repeat-file" class="icon-button" aria-label="Repeat local file" aria-pressed="false" title="Repeat local file" disabled>"↻"</button>
             </div>
