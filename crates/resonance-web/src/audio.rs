@@ -1,7 +1,7 @@
 use js_sys::{Array, Float32Array, Promise};
 use wasm_bindgen::{JsValue, prelude::wasm_bindgen};
 use wasm_bindgen_futures::{JsFuture, spawn_local};
-use web_sys::{DragEvent, Event, File};
+use web_sys::{DragEvent, Event, File, KeyboardEvent};
 
 use resonance_core::EngineState;
 use resonance_dsp::{
@@ -342,9 +342,11 @@ pub fn bind() {
         set_pressed("repeat-file", enabled);
         set_file_repeat(enabled);
     });
-    dom::listen::<Event>(&dom::input("seek"), "input", |_| {
+    let timeline = dom::input("seek");
+    dom::listen::<Event>(&timeline, "input", |_| {
         seek(dom::input("seek").value_as_number());
     });
+    dom::listen::<KeyboardEvent>(&timeline, "keydown", seek_from_keyboard);
     let stage = dom::element("viewport");
     dom::listen::<DragEvent>(&stage, "dragover", |event| {
         if let Some(transfer) = event.data_transfer()
@@ -379,6 +381,27 @@ pub fn bind() {
     refresh();
 }
 
+fn seek_from_keyboard(event: KeyboardEvent) {
+    if event.alt_key() || event.ctrl_key() || event.meta_key() {
+        return;
+    }
+    let timeline = dom::input("seek");
+    if timeline.disabled() {
+        return;
+    }
+    let current = timeline.value_as_number();
+    let target = match event.key().as_str() {
+        "ArrowLeft" | "ArrowDown" => current - 5.0,
+        "ArrowRight" | "ArrowUp" => current + 5.0,
+        "Home" => 0.0,
+        "End" => timeline.max().parse().unwrap_or(current),
+        _ => return,
+    };
+    event.prevent_default();
+    seek(target);
+    refresh();
+}
+
 fn show_current_source(kind: &str) {
     let panel = dom::element("audio-input");
     if panel.get_attribute("data-source").as_deref() == Some(kind) {
@@ -407,6 +430,7 @@ pub fn refresh() -> (EngineState, f32) {
     let playing = snapshot.get(2).as_bool().unwrap_or(false);
     let current = snapshot.get(3).as_f64().unwrap_or(0.0);
     let duration = snapshot.get(4).as_f64().unwrap_or(0.0);
+    let ended = snapshot.get(5).as_bool().unwrap_or(false);
     let capture = kind == "microphone" || kind == "display";
     let silent = kind == "silent";
     show_current_source(&kind);
@@ -430,6 +454,8 @@ pub fn refresh() -> (EngineState, f32) {
         "viewport-signal",
         if playing {
             "AUDIO ACTIVE"
+        } else if ended {
+            "ENDED"
         } else if silent {
             "SILENT PREVIEW"
         } else {
@@ -441,6 +467,8 @@ pub fn refresh() -> (EngineState, f32) {
         ("■", "Stop capture")
     } else if playing {
         ("Ⅱ", "Pause")
+    } else if ended {
+        ("↺", "Replay audio")
     } else {
         ("▶", "Play")
     };
@@ -456,6 +484,14 @@ pub fn refresh() -> (EngineState, f32) {
     range.set_disabled(duration <= 0.0);
     range.set_max(&duration.to_string());
     range.set_value_as_number(current);
+    if duration > 0.0 {
+        let time = format!("{} of {}", spoken_time(current), spoken_time(duration));
+        if range.get_attribute("aria-valuetext").as_deref() != Some(time.as_str()) {
+            let _ = range.set_attribute("aria-valuetext", &time);
+        }
+    } else {
+        let _ = range.remove_attribute("aria-valuetext");
+    }
     dom::text(
         "clock",
         &format!("{} / {}", clock(current), clock(duration)),
@@ -475,4 +511,17 @@ pub fn refresh() -> (EngineState, f32) {
 fn clock(time: f64) -> String {
     let seconds = time.max(0.0) as u32;
     format!("{:02}:{:02}", seconds / 60, seconds % 60)
+}
+
+fn spoken_time(time: f64) -> String {
+    let whole_seconds = time.max(0.0) as u32;
+    let minutes = whole_seconds / 60;
+    let seconds = whole_seconds % 60;
+    let second_unit = if seconds == 1 { "second" } else { "seconds" };
+    if minutes == 0 {
+        format!("{seconds} {second_unit}")
+    } else {
+        let minute_unit = if minutes == 1 { "minute" } else { "minutes" };
+        format!("{minutes} {minute_unit}, {seconds} {second_unit}")
+    }
 }

@@ -55,3 +55,10 @@ cross-browser test results and release checks remain open.
   scenes. Fullscreen shows the current scene, navigation, and an exit control.
 - Fullscreen puts focus on Exit and restores it on return. Browsers that
   disallow fullscreen can use cinema mode and its scene controls.
+
+## Transport precision and replay
+
+- Timeline arrows seek five seconds. Home and End select the edges, and the
+  slider exposes elapsed and total time to assistive technology.
+- Finished local files show an ended state and a Replay action that restarts
+  playback from the beginning.
